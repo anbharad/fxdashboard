@@ -1,9 +1,10 @@
 import pandas as pd
+from datetime import datetime,timezone
 import streamlit as st
 from fxdashboard import economic_data as E
 def render():
     st.header("Economic data intelligence")
-    st.caption("US employment, unemployment, CPI and real GDP; OECD unemployment series for EUR, GBP, JPY, CHF and AUD via FRED. Latest retrieved vintages, not first-release or consensus data.")
+    st.caption("US employment, unemployment, CPI and real GDP; OECD unemployment series for EUR, GBP, JPY, CHF and AUD via FRED. Monthly OECD 10-year government yields and same-period differentials. Latest retrieved vintages, not first-release or consensus data.")
     if st.button("Refresh economic series"):
         with st.spinner("Reading public economic sources"):
             st.session_state.economic_series=E.collect()
@@ -19,4 +20,8 @@ def render():
     st.line_chart(sel.set_index("period").value)
     st.dataframe(sel,hide_index=True,width="stretch")
     st.download_button("Download all observations",df.to_csv(index=False),"economic_observations.csv","text/csv")
+    st.subheader("Monthly government bond yield differentials")
+    st.caption("Base benchmark minus quote benchmark, basis points. EUR uses Germany; no daily two-year substitution.")
+    spreads=E.yield_differentials(rows,datetime.now(timezone.utc))
+    st.dataframe(spreads,hide_index=True,width="stretch")
     st.caption("Separate from frozen currency scoring. Do not use revised data as historical pre-release information.")
