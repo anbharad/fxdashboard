@@ -23,6 +23,12 @@ def test_demo_configuration_and_missing_values():
     with pytest.raises(BrokerConfigurationError):
         validate_credentials(dict(c,demo=False))
     with pytest.raises(BrokerConfigurationError):
+        validate_credentials(dict(c,demo=False,allow_live_readonly="true"))
+    with pytest.raises(BrokerConfigurationError):
+        validate_credentials(dict(c,demo="false"))
+    live=dict(c,demo=False,allow_live_readonly=True)
+    assert validate_credentials(live)==live
+    with pytest.raises(BrokerConfigurationError):
         validate_credentials(dict(c,password=""))
     with pytest.raises(BrokerConfigurationError):
         validate_credentials(dict(c,encrypted="false"))
@@ -92,3 +98,26 @@ def test_no_code_reports_shape_only():
 def test_camelcase_capital_codes_are_shown():
     for code in ("error.invalid.apiKey","error.security.API-key.invalid","error.null.accountId"):
         assert code in safe_broker_error(response(401,'{"errorCode":"%s"}'%code))
+
+
+def test_live_readonly_probe_uses_live_server_and_allowlist_blocks_orders():
+    from fxsignal.connectors.capital import CapitalClient, OrderEndpointBlocked, LIVE
+    cl=CapitalClient("k","id","pw",demo=False)
+    assert cl.base==LIVE
+    for m,p in (("POST","/api/v1/positions"),("POST","/api/v1/workingorders"),("GET","/api/v1/accounts"),("DELETE","/api/v1/positions/1")):
+        with pytest.raises(OrderEndpointBlocked):
+            cl._request(m,p)
+
+
+def test_probe_passes_demo_flag_through(monkeypatch):
+    from fxdashboard.broker import demo_auth_probe
+    from fxsignal.connectors import capital
+    seen=[]
+    class Client:
+        def __init__(self,*args,demo):
+            seen.append(demo)
+        def encryption_key(self):
+            return {"encryptionKey":"fixture","timeStamp":123}
+    monkeypatch.setattr(capital,"CapitalClient",Client)
+    rows=demo_auth_probe(dict(api_key="k",identifier="e",password="p",demo=False,allow_live_readonly=True),encrypted=False)
+    assert seen==[False] and rows[0]["status"]=="PASS" and "LIVE" in rows[0]["detail"]

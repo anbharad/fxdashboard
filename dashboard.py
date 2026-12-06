@@ -11,7 +11,7 @@ from fxdashboard import __version__
 from fxdashboard import report as R
 from fxdashboard.providers import demo_snapshot, live_snapshot
 from fxdashboard.public_market import public_snapshot
-from fxdashboard.broker import safe_broker_error, validate_credentials, BrokerConfigurationError, demo_auth_probe
+from fxdashboard.broker import safe_broker_error, validate_credentials, BrokerConfigurationError, demo_auth_probe, env_label
 
 ROOT=Path(__file__).resolve().parent
 st.set_page_config(page_title="FX Dashboard | Currency Intelligence",layout="wide",page_icon="📊")
@@ -28,7 +28,7 @@ def secret_section(name):
 st.warning(R.NOTICE)
 with st.sidebar:
     st.header("Data & scoring")
-    mode=st.radio("Data source",["Synthetic demonstration","Official daily reference rates (ECB + macro)","Current market data (Capital.com demo)"])
+    mode=st.radio("Data source",["Synthetic demonstration","Official daily reference rates (ECB + macro)","Current market data (Capital.com)"])
     model=st.selectbox("Model",list(I.MODELS)+["Custom (display only)"])
     weights=I.MODELS.get(model,I.MODELS[next(iter(I.MODELS))]).copy()
     if model.startswith("Custom"):
@@ -63,7 +63,14 @@ with st.sidebar:
                 c["encrypted"]=auth_method=="Encrypted API-key password"
             return c
         with st.expander("Capital.com connection diagnostics",expanded=True):
-            st.caption("Demo environment only. No secret values or session tokens displayed. Each session test makes at most one login attempt.")
+            try:
+                _env=env_label(dict(st.secrets["capital"]) if "api_key" in st.secrets["capital"] else dict(st.secrets["capital"]["com"]))
+            except Exception:
+                _env="not configured"
+            st.caption(f"Server: {_env}. Login + price reads only (orders and account endpoints are blocked). "
+                       "No secret values or session tokens displayed. Each session test makes at most one login attempt.")
+            if _env.startswith("LIVE"):
+                st.warning("LIVE server, read-only market data. Never fund this account for this app.")
             if st.button("1. Check API key only"):
                 try:
                     c=selected_credentials()
@@ -91,7 +98,7 @@ with st.sidebar:
             except Exception as e:
                 st.error(safe_broker_error(e))
         if "fx_snapshot" not in st.session_state:
-            st.info("Configure the new app's own demo secrets, then select Fetch.")
+            st.info("Configure this app's [capital] secrets, then select Fetch.")
             st.stop()
         snap=st.session_state.fx_snapshot
     else:
@@ -106,9 +113,9 @@ if public:
 else:
     now,frames,cur,vc,vchg,audit=snap
     levels=R.daily_levels(frames,now)
-    source="SYNTHETIC — not current data" if demo else "Capital.com demo H1 + macro sources (see audit)"
+    source="SYNTHETIC — not current data" if demo else "Capital.com H1 + macro sources (see audit)"
     if demo: st.info("SYNTHETIC DEMONSTRATION. Values and dates are examples only.")
-    else: st.info("Market observations are from the demo data feed; no account or order endpoints are used.")
+    else: st.info("Market observations are from the Capital.com price feed; no account or order endpoints are used.")
 last=levels.index[-1] if len(levels) else None
 price=R.observed_strength(levels)
 if public:
