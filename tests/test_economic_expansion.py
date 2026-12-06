@@ -16,6 +16,12 @@ def test_fallback_is_explicit(monkeypatch):
         # Completed recent month/quarter, independent of CI execution date.
         from datetime import timedelta
         day=(datetime.now(timezone.utc).date().replace(day=1)-timedelta(days=1)).replace(day=1)
+        if sid in (E.GDP_ID,"LRHUTTTTCHQ156S"):
+            first=day.replace(month=((day.month-1)//3)*3+1)
+            if first.month+2>day.month:
+                prev=first-timedelta(days=1)
+                first=prev.replace(month=((prev.month-1)//3)*3+1,day=1)
+            day=first
         return ("observation_date,"+sid+"\n"+day.isoformat()+",4.0\n").encode()
     monkeypatch.setattr(E,"get",get)
     rows,audit=E.collect()
