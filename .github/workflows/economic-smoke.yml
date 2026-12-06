@@ -1,0 +1,47 @@
+name: Economic source and storage smoke
+on:
+  push:
+    branches: ['feature/economic-persistence']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: fx_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python tools/check_economic_sources.py
+      - run: |
+          python - <<'PY'
+          import psycopg
+          from fxdashboard.storage import Store
+          from datetime import datetime,timezone
+          # Local isolated CI service does not provide TLS; production factory requires TLS.
+          db=Store(psycopg.connect("postgresql://postgres:test-only@localhost:5432/fx_test"),True)
+          db.init()
+          now=datetime.now(timezone.utc)
+          ident,new=db.put("daily_report",now,{"fixture":True})
+          assert new and db.put("daily_report",now,{"fixture":True})==(ident,False)
+          assert db.read(ident)=={"fixture":True}
+          assert db.list("daily_report")[0]["id"]==ident
+          db.close()
+          print("PostgreSQL CRUD and idempotency PASS")
+          PY

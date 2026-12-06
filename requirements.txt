@@ -11,3 +11,5 @@ matplotlib>=3.8
 
 beautifulsoup4>=4.12
 pypdf>=5
+
+psycopg[binary]>=3.2,<4
