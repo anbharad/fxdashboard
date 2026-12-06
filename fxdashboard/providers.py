@@ -43,6 +43,11 @@ def live_snapshot(credentials, data_dir: Path, bls_key=None):
         except Exception as exc:
             price_audit.append({"ccy":c,"factor":"H1","status":"SOURCE_ERROR","source":"Capital.com demo","note":type(exc).__name__})
     macrodata.BLS_KEY=bls_key
-    mb=macrodata.build(pd.Timestamp.now(tz="UTC"),data_dir)
-    now=pd.Timestamp.now(tz="UTC")
-    return now,frames,mb.currencies,mb.vix_close,mb.vix_5d_change,pd.DataFrame(mb.audit+price_audit)
+    try:
+        mb=macrodata.build(pd.Timestamp.now(tz="UTC"),data_dir)
+        cur,vc,vchg=mb.currencies,mb.vix_close,mb.vix_5d_change
+        price_audit.extend(mb.audit)
+    except Exception as exc:
+        cur,vc,vchg={},None,None
+        price_audit.append({"ccy":"ALL","factor":"Macro build","status":"SOURCE_ERROR","source":"Inherited macro providers","note":type(exc).__name__})
+    return pd.Timestamp.now(tz="UTC"),frames,cur,vc,vchg,pd.DataFrame(price_audit)

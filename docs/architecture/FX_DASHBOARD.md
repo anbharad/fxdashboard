@@ -33,3 +33,6 @@ Durable append-only forward journal in PostgreSQL with model version, effective 
 
 ## Acceptance checks
 Regression suite, synthetic Streamlit smoke test, missing-data and closed-bar tests. Live integration test and cloud deployment require account setup. Review CI before merging. Existing 2024–26 holdout stays untouched.
+
+## 0.4.1 public-data deployment
+ECB 90-day XML reference rates supply a separate keyless daily observation mode. USD values are derived as USD-per-EUR divided by currency-units-per-EUR. No fake hourly candles, OHLC, exact observation timestamps or automatic fallback. Fetching official macro data is independent of reference-rate availability. Recent operational observations are not used in backtests or for holdout evaluation. Historical strength uses the descriptive fixed scaling already in the dashboard. Central bank/PMI manual values, missing CHF yields and other source limitations remain visible. For true hourly market observations, use the separate demo broker credentials. All modes remain research-only.
