@@ -43,6 +43,7 @@ def parse_bls(raw,as_of):
             if not (len(p)==3 and p.startswith("M") and p[1:].isdigit() and 1<=int(p[1:])<=12):continue
             period=pd.Period(row["year"]+"-"+p[1:],freq="M")
             if period.end_time.date()>=as_of.date():continue
+            if str(row["value"]).strip() in ("-","—","N/A",".",""):continue
             value=float(row["value"])
             if not np.isfinite(value) or value<0:raise ValueError("Invalid BLS value")
             if str(period) in seen:raise ValueError("Duplicate BLS period")
@@ -69,25 +70,58 @@ def parse_gdp(raw,as_of):
             "retrieved_utc":as_of.isoformat(),"vintage":"latest retrieved; revisions possible","sha256":sha256(raw).hexdigest()})
     return result
 
+# Explicit same-series fallback for BLS; international series are OECD harmonized
+# unemployment rates and national/area real GDP volume indices as distributed by FRED.
+# Use metadata-defined units; never infer or mix incompatible scales.
+FRED_SERIES={
+"US_PAYROLLS":("USD","PAYEMS","Employment, total nonfarm","thousands, SA","M"),
+"US_UNEMPLOYMENT":("USD","UNRATE","Unemployment rate","percent, SA","M"),
+"US_CPI":("USD","CPIAUCNSA","CPI-U all items","index 1982–84=100, NSA","M"),
+"EUR_UNEMPLOYMENT":("EUR","LRHUTTTTEZM156S","Harmonized unemployment rate (OECD)","percent, SA","M"),
+"GBP_UNEMPLOYMENT":("GBP","LRHUTTTTGBM156S","Harmonized unemployment rate (OECD)","percent, SA","M"),
+"JPY_UNEMPLOYMENT":("JPY","LRHUTTTTJPM156S","Harmonized unemployment rate (OECD)","percent, SA","M"),
+"CHF_UNEMPLOYMENT":("CHF","LRHUTTTTCHM156S","Harmonized unemployment rate (OECD)","percent, SA","M"),
+"AUD_UNEMPLOYMENT":("AUD","LRHUTTTTAUM156S","Harmonized unemployment rate (OECD)","percent, SA","M"),
+}
+def parse_fred(raw,as_of,code):
+    import io
+    ccy,sid,label,units,freq=FRED_SERIES[code]
+    d=pd.read_csv(io.BytesIO(raw))
+    date_col=next((x for x in ("observation_date","DATE") if x in d),None)
+    if not date_col or sid not in d:raise ValueError("Unexpected FRED series schema")
+    d=d.sort_values(date_col).tail(60)
+    rows=[];seen=set()
+    for _,r in d.iterrows():
+        p=pd.Period(pd.Timestamp(r[date_col]),freq=freq)
+        if p.end_time.date()>=as_of.date() or pd.isna(r[sid]) or str(r[sid])==".":continue
+        v=float(r[sid])
+        if not np.isfinite(v) or v<0 or ("UNEMPLOYMENT" in code and v>100) or str(p) in seen:raise ValueError("Invalid FRED observation")
+        seen.add(str(p))
+        rows.append({"currency":ccy,"series":code,"indicator":label,"period":str(p),"units":units,
+                     "value":v,"source":FRED_URL+"?id="+sid,"retrieved_utc":as_of.isoformat(),
+                     "vintage":"latest retrieved; revisions possible","sha256":sha256(raw).hexdigest()})
+    return rows
+
 def collect():
     def task(code):
+        errors=[]
+        if code in SERIES:
+            sid,_,_=SERIES[code]
+            try:
+                raw=get(BLS_URL+sid)
+                rows=parse_bls(raw,datetime.now(timezone.utc))
+                if not rows or any(r["series"]!=code for r in rows):raise ValueError("Missing or unexpected series")
+                return rows,{"series":code,"status":"RECEIVED","count":len(rows),"provider":"BLS"}
+            except Exception as exc:errors.append("BLS: "+type(exc).__name__)
         try:
-            if code=="BLS":
-                rows=[]
-                # v1 single-series endpoints; keep each source failure isolated.
-                audit=[]
-                for name,(sid,_,_) in SERIES.items():
-                    try:
-                        raw=get(BLS_URL+sid)
-                        parsed=parse_bls(raw,datetime.now(timezone.utc))
-                        if not parsed or any(r["series"]!=name for r in parsed):raise ValueError("Missing or unexpected series")
-                        rows.extend(parsed);audit.append({"series":name,"status":"RECEIVED","count":len(parsed)})
-                    except Exception as e:audit.append({"series":name,"status":"UNAVAILABLE","note":type(e).__name__})
-                return rows,audit
-            raw=get(FRED_URL,{"id":GDP_ID})
-            rows=parse_gdp(raw,datetime.now(timezone.utc))
-            if not rows:raise ValueError("Empty GDP series")
-            return rows,[{"series":"US_REAL_GDP","status":"RECEIVED","count":len(rows)}]
-        except Exception as e:return [],[{"series":code,"status":"UNAVAILABLE","note":type(e).__name__}]
-    with ThreadPoolExecutor(max_workers=2) as pool:result=list(pool.map(task,("BLS","GDP")))
-    return sorted([r for rows,_ in result for r in rows],key=lambda r:(r["series"],r["period"])),[a for _,audit in result for a in audit]
+            if code=="US_REAL_GDP":
+                raw=get(FRED_URL,{"id":GDP_ID});rows=parse_gdp(raw,datetime.now(timezone.utc))
+            else:
+                raw=get(FRED_URL,{"id":FRED_SERIES[code][1]});rows=parse_fred(raw,datetime.now(timezone.utc),code)
+            if not rows:raise ValueError("Empty series")
+            return rows,{"series":code,"status":"RECEIVED_FALLBACK" if errors else "RECEIVED","count":len(rows),"provider":"FRED","note":"; ".join(errors)}
+        except Exception as exc:
+            errors.append("FRED: "+type(exc).__name__)
+            return [],{"series":code,"status":"UNAVAILABLE","note":"; ".join(errors)}
+    with ThreadPoolExecutor(max_workers=3) as pool:result=list(pool.map(task,[*FRED_SERIES,"US_REAL_GDP"]))
+    return sorted([r for rows,_ in result for r in rows],key=lambda r:(r["series"],r["period"])),[a for _,a in result]

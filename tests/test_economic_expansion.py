@@ -1,0 +1,23 @@
+import json
+from datetime import datetime,timezone
+import pytest
+from fxdashboard import economic_data as E
+NOW=datetime(2026,12,6,tzinfo=timezone.utc)
+def test_missing_bls_values_do_not_kill_series():
+    raw=json.dumps({"status":"REQUEST_SUCCEEDED","Results":{"series":[{"seriesID":"CUUR0000SA0","data":[{"year":"2026","period":"M09","value":"320"},{"year":"2026","period":"M10","value":"-"}]}]}}).encode()
+    assert len(E.parse_bls(raw,NOW))==1
+def test_fred_unemployment():
+    r=E.parse_fred(b"observation_date,LRHUTTTTGBM156S\n2026-09-01,4.5\n2026-10-01,.\n",NOW,"GBP_UNEMPLOYMENT")
+    assert len(r)==1 and r[0]["currency"]=="GBP" and r[0]["value"]==4.5
+def test_fallback_is_explicit(monkeypatch):
+    def get(url,params=None):
+        if url.startswith(E.BLS_URL):raise ValueError("fixture")
+        sid=params["id"]
+        return ("observation_date,"+sid+"\n2026-07-01,4.0\n").encode()
+    monkeypatch.setattr(E,"get",get)
+    rows,audit=E.collect()
+    assert len(rows)==9
+    assert next(a for a in audit if a["series"]=="US_CPI")["status"]=="RECEIVED_FALLBACK"
+    assert next(a for a in audit if a["series"]=="JPY_UNEMPLOYMENT")["status"]=="RECEIVED"
+def test_invalid_unemployment():
+    with pytest.raises(ValueError):E.parse_fred(b"observation_date,UNRATE\n2026-09-01,101\n",NOW,"US_UNEMPLOYMENT")
