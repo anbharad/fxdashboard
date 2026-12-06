@@ -18,6 +18,8 @@ def render(secret_section):
     if not hmac.compare_digest(str(token).encode(),str(password).encode()):
         st.session_state.pop("archive_rows",None)
         st.session_state.pop("archive_download",None)
+        st.session_state.pop("scheduled_rows",None)
+        st.session_state.pop("scheduled_payload",None)
         return
     if st.button("Initialize / verify database"):
         try:
@@ -26,6 +28,28 @@ def render(secret_section):
             finally:db.close()
             st.success("Database schema verified.")
         except Exception:st.error("Database connection or schema initialization failed. Check TLS trust and configuration; no DSN displayed.")
+    with st.expander("Automated intelligence reports"):
+        if st.button("List scheduled reports"):
+            try:
+                db=Store.postgres(dsn)
+                try:st.session_state.scheduled_rows=db.scheduled_list()
+                finally:db.close()
+            except Exception:st.error("Scheduled report query failed.")
+        scheduled_rows=st.session_state.get("scheduled_rows",[])
+        if scheduled_rows:
+            st.dataframe(scheduled_rows,hide_index=True,width="stretch")
+            slot_id=st.selectbox("Report slot",[r["slot_id"] for r in scheduled_rows])
+            if st.button("Open scheduled report"):
+                try:
+                    db=Store.postgres(dsn)
+                    try:st.session_state.scheduled_payload=db.scheduled_read(slot_id)
+                    finally:db.close()
+                except Exception:st.error("Report read failed.")
+            p=st.session_state.get("scheduled_payload")
+            if p and p.get("report_id")==slot_id:
+                st.caption("Actual completion: "+p["completed_utc"])
+                st.json(p,expanded=False)
+                st.download_button("Download scheduled report JSON",json.dumps(p,indent=2),"scheduled_report.json","application/json")
     kind=st.selectbox("Archive category",sorted(KINDS))
     if st.button("List archived snapshots"):
         try:

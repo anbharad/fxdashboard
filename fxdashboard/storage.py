@@ -53,7 +53,37 @@ class Store:
                 recorded_utc TEXT NOT NULL, schema_version INTEGER NOT NULL,
                 content_sha256 TEXT NOT NULL, payload TEXT NOT NULL)""")
             c.execute("CREATE INDEX IF NOT EXISTS fx_snapshot_kind_time ON fx_research_snapshots(kind,asof_utc)")
+            c.execute("""CREATE TABLE IF NOT EXISTS fx_scheduled_reports (
+                slot_id TEXT PRIMARY KEY, completed_utc TEXT NOT NULL,
+                content_sha256 TEXT NOT NULL, payload TEXT NOT NULL)""")
             c.close()
+    def scheduled_read(self,slot_id):
+        with self.transaction():
+            c=self.conn.cursor()
+            c.execute(self.sql("SELECT content_sha256,payload FROM fx_scheduled_reports WHERE slot_id=?"),(slot_id,))
+            row=c.fetchone();c.close()
+        if row is None:return None
+        if sha256(row[1].encode()).hexdigest()!=row[0]:raise ValueError("Scheduled report integrity mismatch")
+        return json.loads(row[1])
+    def scheduled_put(self,slot_id,payload):
+        if payload.get("report_id")!=slot_id:raise ValueError("Report ID mismatch")
+        completed=timestamp(payload["completed_utc"])
+        if completed>datetime.now(timezone.utc).isoformat():raise ValueError("Future report")
+        body=canonical(payload)
+        if len(body.encode())>MAX_PAYLOAD:raise ValueError("Report too large")
+        with self.transaction():
+            c=self.conn.cursor()
+            c.execute(self.sql("INSERT INTO fx_scheduled_reports VALUES (?,?,?,?) ON CONFLICT DO NOTHING"),
+                      (slot_id,completed,sha256(body.encode()).hexdigest(),body))
+            inserted=c.rowcount==1;c.close()
+        return inserted
+    def scheduled_list(self,limit=20):
+        if not 1<=limit<=100:raise ValueError("Invalid limit")
+        with self.transaction():
+            c=self.conn.cursor()
+            c.execute(self.sql("SELECT slot_id,completed_utc FROM fx_scheduled_reports ORDER BY completed_utc DESC LIMIT ?"),(limit,))
+            rows=[dict(zip(("slot_id","completed_utc"),r)) for r in c.fetchall()];c.close()
+        return rows
     def put(self,kind,asof,payload):
         if kind not in KINDS:raise ValueError("Unknown snapshot kind")
         asof=timestamp(asof);now=datetime.now(timezone.utc).isoformat()
