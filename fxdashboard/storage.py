@@ -24,7 +24,9 @@ class Store:
         self.conn=connection;self.postgres=postgres
     @classmethod
     def sqlite(cls,path):
-        return cls(sqlite3.connect(path,timeout=10))
+        conn=sqlite3.connect(path,timeout=10)
+        conn.execute("PRAGMA foreign_keys=ON")
+        return cls(conn)
     @classmethod
     def postgres(cls,dsn):
         import psycopg
@@ -99,7 +101,10 @@ class Store:
             if row is None:raise ValueError("Unknown prediction")
             from zoneinfo import ZoneInfo
             record_date=datetime.fromisoformat(row[0]).astimezone(ZoneInfo("Europe/Berlin")).date().isoformat()
-            if not record_date<p["anchor_date"]<p["end_date"] or timestamp(p["retrieved_utc"])>datetime.now(timezone.utc).isoformat():
+            retrieved=datetime.fromisoformat(timestamp(p["retrieved_utc"]))
+            from datetime import date
+            anchor=date.fromisoformat(p["anchor_date"]);end=date.fromisoformat(p["end_date"])
+            if not date.fromisoformat(record_date)<anchor<end<=retrieved.astimezone(ZoneInfo("Europe/Berlin")).date() or retrieved>datetime.now(timezone.utc):
                 raise ValueError("Invalid outcome chronology")
             c.execute(self.sql("INSERT INTO fx_forward_outcomes VALUES (?,?,?,?) ON CONFLICT DO NOTHING"),
                       (p["prediction_id"],p["horizon"],sha256(body.encode()).hexdigest(),body))

@@ -54,6 +54,10 @@ def main():
                     print("Outcome collection failed:",type(exc).__name__)
                     raise
             print("Research model records:",len(predictions))
+            print("Source coverage:",p.get("quality",{}).get("status","UNASSESSED"))
+            if slot["slot"]=="us_premarket":
+                completed=datetime.fromisoformat(p["completed_utc"]).astimezone(S.NY)
+                print("Completed before US open:",(completed.hour,completed.minute)<(9,30))
             print("Report completed; component failures:",len(p["errors"]),"; currency rows:",len(p.get("currency",{}).get("scores",[])))
             if dry and not p.get("currency",{}).get("price_date"):raise RuntimeError("No reference rate data")
     finally:

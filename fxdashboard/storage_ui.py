@@ -9,7 +9,7 @@ import pandas as pd
 
 def render(secret_section):
     st.header("Research archive")
-    st.caption("Optional PostgreSQL persistence. TLS server verification required. No credentials in Git, no automatic writes.")
+    st.caption("Optional PostgreSQL persistence. TLS server verification required. No credentials in Git. Scheduled writes require explicit repository configuration.")
     try:
         cfg=secret_section("storage");dsn=cfg.get("dsn","");password=cfg.get("review_password","")
     except Exception:dsn=password=""
@@ -135,4 +135,4 @@ def render(secret_section):
                     st.write(k+": "+("Archived" if inserted else "Already archived"))
             finally:db.close()
         except Exception:st.error("Archive write failed. Earlier categories may already have been committed; retry is idempotent.")
-    st.caption("Public-reference currency snapshots only; no broker account data or credentials. Archived approvals are evidence, not reusable authorizations. Keep database private. No scheduled writer yet.")
+    st.caption("Public-reference currency snapshots only; no broker account data or credentials. Archived approvals are evidence, not reusable authorizations. Keep database private. Scheduled writer is disabled unless explicitly configured.")
