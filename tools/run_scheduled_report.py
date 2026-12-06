@@ -5,6 +5,8 @@ from datetime import datetime,timezone
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from fxdashboard import scheduled as S
 from fxdashboard.storage import Store
+from fxdashboard import forward as F
+from fxdashboard.public_market import fetch_ecb
 def main():
     now=datetime.now(timezone.utc)
     dry=os.environ.get("FX_DRY_RUN")=="true"
@@ -22,13 +24,36 @@ def main():
             if not dsn:raise ValueError("Private database configuration required")
             db=Store.postgres(dsn);db.init()
         for slot in slots:
-            if db and db.scheduled_read(slot["id"]):
-                print("Report already exists");continue
-            p=S.collect(Path(__file__).resolve().parents[1]/"data",slot)
-            if db:
+            existing=db.scheduled_read(slot["id"]) if db else None
+            if existing:
+                # A failed previous journal write can be retried, but uses actual new record time.
+                p=existing
+            else:
+                p=S.collect(Path(__file__).resolve().parents[1]/"data",slot)
+            if db and not existing:
                 if slot["slot"]=="us_premarket":
                     p["morning_comparison"]=S.compare(db.scheduled_read(slot["local_date"]+":eu_morning"),p)
                 db.scheduled_put(slot["id"],p)
+                p=db.scheduled_read(slot["id"])
+            predictions=F.predictions(p)
+            if db:
+                for pred in predictions:db.prediction_put(pred)
+                try:
+                    levels,meta=fetch_ecb()
+                    offset=0
+                    while True:
+                        page=db.prediction_list(500,offset)
+                        for pred in page:
+                            if len(db.outcome_list(pred["prediction_id"]))==3:continue
+                            for outcome in F.outcomes(pred,levels,meta["fetched"]):
+                                outcome["source_sha256"]=meta["sha256"]
+                                db.outcome_put(outcome)
+                        if len(page)<500:break
+                        offset+=500
+                except Exception as exc:
+                    print("Outcome collection failed:",type(exc).__name__)
+                    raise
+            print("Research model records:",len(predictions))
             print("Report completed; component failures:",len(p["errors"]),"; currency rows:",len(p.get("currency",{}).get("scores",[])))
             if dry and not p.get("currency",{}).get("price_date"):raise RuntimeError("No reference rate data")
     finally:

@@ -20,6 +20,7 @@ def render(secret_section):
         st.session_state.pop("archive_download",None)
         st.session_state.pop("scheduled_rows",None)
         st.session_state.pop("scheduled_payload",None)
+        st.session_state.pop("forward_rows",None)
         return
     if st.button("Initialize / verify database"):
         try:
@@ -50,6 +51,22 @@ def render(secret_section):
                 st.caption("Actual completion: "+p["completed_utc"])
                 st.json(p,expanded=False)
                 st.download_button("Download scheduled report JSON",json.dumps(p,indent=2),"scheduled_report.json","application/json")
+    with st.expander("Forward research journal"):
+        st.caption("Prospective ECB reference-rate observations; not executable returns or trade authorization.")
+        if st.button("Load forward journal"):
+            try:
+                db=Store.postgres(dsn)
+                try:
+                    preds=db.prediction_list(50)
+                    st.session_state.forward_rows=[{"prediction_id":p["prediction_id"],"report":p["report_id"],
+                        "model":p["model"],"recorded_utc":p["recorded_utc"],
+                        "available_scores":sum(v is not None for v in p["scores"].values()),
+                        "matured_horizons":", ".join(str(x["horizon"]) for x in db.outcome_list(p["prediction_id"]))}
+                        for p in preds]
+                finally:db.close()
+            except Exception:
+                st.session_state.pop("forward_rows",None);st.error("Journal query failed.")
+        st.dataframe(st.session_state.get("forward_rows",[]),hide_index=True,width="stretch")
     kind=st.selectbox("Archive category",sorted(KINDS))
     if st.button("List archived snapshots"):
         try:

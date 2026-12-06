@@ -56,7 +56,61 @@ class Store:
             c.execute("""CREATE TABLE IF NOT EXISTS fx_scheduled_reports (
                 slot_id TEXT PRIMARY KEY, completed_utc TEXT NOT NULL,
                 content_sha256 TEXT NOT NULL, payload TEXT NOT NULL)""")
+            c.execute("""CREATE TABLE IF NOT EXISTS fx_forward_predictions (
+                prediction_id TEXT PRIMARY KEY, recorded_utc TEXT NOT NULL,
+                content_sha256 TEXT NOT NULL, payload TEXT NOT NULL)""")
+            c.execute("""CREATE TABLE IF NOT EXISTS fx_forward_outcomes (
+                prediction_id TEXT NOT NULL, horizon INTEGER NOT NULL,
+                content_sha256 TEXT NOT NULL, payload TEXT NOT NULL,
+                PRIMARY KEY(prediction_id,horizon),
+                FOREIGN KEY(prediction_id) REFERENCES fx_forward_predictions(prediction_id))""")
             c.close()
+    def prediction_put(self,p):
+        p=dict(p)
+        if "recorded_utc" in p:raise ValueError("Caller cannot backdate prediction")
+        now=datetime.now(timezone.utc).isoformat()
+        if timestamp(p["report_completed_utc"])>now:raise ValueError("Future report")
+        p["recorded_utc"]=now
+        body=canonical(p)
+        with self.transaction():
+            c=self.conn.cursor()
+            c.execute(self.sql("INSERT INTO fx_forward_predictions VALUES (?,?,?,?) ON CONFLICT DO NOTHING"),
+                      (p["prediction_id"],now,sha256(body.encode()).hexdigest(),body))
+            inserted=c.rowcount==1;c.close()
+        return inserted
+    def prediction_list(self,limit=500,offset=0):
+        if not 1<=limit<=500 or offset<0:raise ValueError("Invalid page")
+        with self.transaction():
+            c=self.conn.cursor()
+            c.execute(self.sql("SELECT content_sha256,payload FROM fx_forward_predictions ORDER BY recorded_utc DESC,prediction_id LIMIT ? OFFSET ?"),(limit,offset))
+            rows=c.fetchall();c.close()
+        return [self.checked_payload(r) for r in rows]
+    @staticmethod
+    def checked_payload(row):
+        if sha256(row[1].encode()).hexdigest()!=row[0]:raise ValueError("Journal integrity mismatch")
+        return json.loads(row[1])
+    def outcome_put(self,p):
+        if p["horizon"] not in (1,5,20):raise ValueError("Invalid horizon")
+        body=canonical(p)
+        with self.transaction():
+            c=self.conn.cursor()
+            c.execute(self.sql("SELECT recorded_utc FROM fx_forward_predictions WHERE prediction_id=?"),(p["prediction_id"],))
+            row=c.fetchone()
+            if row is None:raise ValueError("Unknown prediction")
+            from zoneinfo import ZoneInfo
+            record_date=datetime.fromisoformat(row[0]).astimezone(ZoneInfo("Europe/Berlin")).date().isoformat()
+            if not record_date<p["anchor_date"]<p["end_date"] or timestamp(p["retrieved_utc"])>datetime.now(timezone.utc).isoformat():
+                raise ValueError("Invalid outcome chronology")
+            c.execute(self.sql("INSERT INTO fx_forward_outcomes VALUES (?,?,?,?) ON CONFLICT DO NOTHING"),
+                      (p["prediction_id"],p["horizon"],sha256(body.encode()).hexdigest(),body))
+            inserted=c.rowcount==1;c.close()
+        return inserted
+    def outcome_list(self,prediction_id):
+        with self.transaction():
+            c=self.conn.cursor()
+            c.execute(self.sql("SELECT content_sha256,payload FROM fx_forward_outcomes WHERE prediction_id=? ORDER BY horizon"),(prediction_id,))
+            rows=c.fetchall();c.close()
+        return [self.checked_payload(r) for r in rows]
     def scheduled_read(self,slot_id):
         with self.transaction():
             c=self.conn.cursor()
