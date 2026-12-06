@@ -60,7 +60,7 @@ def render(data_dir,secret_section):
         st.info("Local NLP is free and requires no API key or reviewer password. Optional OpenAI analysis remains disabled without credentials.")
     else:
         password=st.text_input("Reviewer access password",type="password",key="cb_review_access")
-        authorized=bool(password) and hmac.compare_digest(str(password),str(review))
+        authorized=bool(password) and hmac.compare_digest(str(password).encode(),str(review).encode())
         if not authorized:st.caption("Reviewer access required for paid AI calls and approvals.")
     authorized=bool(key and review and 'authorized' in locals() and authorized)
     for c,doc in docs.items():
@@ -112,5 +112,10 @@ def render(data_dir,secret_section):
     if docs:
         export={"method":C.VERSION,"documents":[asdict(d) for d in docs.values()],"proposals":proposals,"previous_documents":[asdict(d) for d in previous.values()],
                 "approvals":{c:{"approved_utc":r["approved_utc"],"source_sha256":r["document"].sha256} for c,r in approvals.items()}}
+        from hashlib import sha256
+        archive_hash=sha256(json.dumps({"export":export,"errors":errors},sort_keys=True).encode()).hexdigest()
+        if st.session_state.get("cb_archive_hash")!=archive_hash:
+            st.session_state.cb_archive_hash=archive_hash
+            st.session_state.cb_archive_utc=C.utcnow().isoformat()
         st.download_button("Download central bank evidence and review record",json.dumps(export,indent=2),file_name="cb_evidence.json",mime="application/json")
     st.caption("Approvals are session-local and disappear on reboot. No shared persistence or automatic scoring changes. The frozen research journal is unaffected.")

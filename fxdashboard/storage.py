@@ -9,7 +9,7 @@ from hashlib import sha256
 from contextlib import contextmanager
 import math
 SCHEMA_VERSION=1
-KINDS={"macro_observations","currency_snapshot","daily_report","cb_evidence","calendar","news_metadata"}
+KINDS={"macro_observations","currency_snapshot","daily_report","cb_evidence","calendar","news_metadata","intermarket_context"}
 MAX_PAYLOAD=2_000_000
 
 def canonical(payload):
@@ -29,7 +29,7 @@ class Store:
     def postgres(cls,dsn):
         import psycopg
         # Enforce encrypted transport; do not print connection exceptions or DSN.
-        return cls(psycopg.connect(dsn,sslmode="require",connect_timeout=8),True)
+        return cls(psycopg.connect(dsn,sslmode="verify-full",connect_timeout=8),True)
     def close(self):self.conn.close()
     def sql(self,s):return s.replace("?","%s") if self.postgres else s
     @contextmanager
