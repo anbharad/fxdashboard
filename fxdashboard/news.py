@@ -26,8 +26,8 @@ def safe_url(name,url):
     if p.scheme!="https" or p.hostname!=HOSTS[name] or p.username or p.password or p.port not in (None,443):
         raise ValueError("Non-official URL")
     return urlunsplit((p.scheme,p.netloc,p.path,p.query,""))
-def fetch(name):
-    url=FEEDS[name][1]
+def fetch(name,url=None):
+    url=url or FEEDS[name][1]
     for _ in range(4):
         url=safe_url(name,url)
         with requests.get(url,timeout=(6,15),stream=True,allow_redirects=False,headers={"User-Agent":"FXDashboard research feed reader/1.0"}) as r:
@@ -71,10 +71,44 @@ def parse(name,raw,now):
                     "retrieved_utc":now.astimezone(timezone.utc).isoformat(),
                     "id":sha256((name+"|"+url+"|"+title).encode()).hexdigest()})
     return out
+def parse_rba_archive(raw,now):
+    """Date-only archive: use conservative end-of-local-day cutoff; never invent publication time."""
+    from bs4 import BeautifulSoup
+    from zoneinfo import ZoneInfo
+    from datetime import time
+    soup=BeautifulSoup(raw,"html.parser")
+    result=[]
+    tz=ZoneInfo("Australia/Sydney")
+    for a in soup.select("a[href]"):
+        try:url=safe_url("RBA",urljoin("https://www.rba.gov.au/",a["href"]))
+        except ValueError:continue
+        if not re.fullmatch(r"/media-releases/20\d{2}/(?:mr|st)-\d{2}-\d{2}\.html",urlsplit(url).path):continue
+        title=clean(a.get_text(" ",strip=True))
+        if not title or len(title)>600:continue
+        # Find closest ancestor containing a single date, never assign a page-wide date.
+        parent=a.parent
+        for _ in range(3):
+            if parent is None:break
+            matches=re.findall(r"\b(\d{1,2}\s+[A-Za-z]+\s+20\d{2})\b",clean(parent.get_text(" ",strip=True)))
+            if len(matches)==1:
+                try:d=datetime.strptime(matches[0],"%d %B %Y").date()
+                except ValueError:break
+                cutoff=datetime.combine(d+timedelta(days=1),time.min,tzinfo=tz)
+                if cutoff<=now and cutoff>=now-timedelta(days=30):
+                    result.append({"publisher":"RBA","currency_scope":"AUD","published_utc":None,
+                                   "published_date":d.isoformat(),"date_precision":"date only (Sydney)",
+                                   "sort_utc":cutoff.astimezone(timezone.utc).isoformat(),"headline":title,
+                                   "topics":"; ".join(topics(title)),"source_url":url,
+                                   "retrieved_utc":now.astimezone(timezone.utc).isoformat(),
+                                   "id":sha256(("RBA|"+url+"|"+title).encode()).hexdigest()})
+                break
+            if len(matches)>1:break
+            parent=parent.parent
+    return dedup(result)
 def dedup(rows):
     # Same publisher and URL is one item; do not merge distinct publishers or infer corroboration.
     seen=set();out=[]
-    for r in sorted(rows,key=lambda x:x["published_utc"],reverse=True):
+    for r in sorted(rows,key=lambda x:x.get("sort_utc") or x["published_utc"],reverse=True):
         k=(r["publisher"],r["source_url"])
         if k not in seen:out.append(r);seen.add(k)
     return out
@@ -85,6 +119,13 @@ def collect():
             rows=parse(name,raw,now)
             if not rows:raise ValueError("No recent dated entries")
             return rows[:40],{"publisher":name,"status":"RECEIVED","count":len(rows),"source":url,"sha256":sha256(raw).hexdigest()}
-        except Exception as exc:return [],{"publisher":name,"status":"UNAVAILABLE","count":0,"source":FEEDS[name][1],"note":type(exc).__name__}
+        except Exception as exc:
+            if name=="RBA":
+                try:
+                    url,raw=fetch(name,"https://www.rba.gov.au/media-releases/")
+                    rows=parse_rba_archive(raw,datetime.now(timezone.utc))
+                    if rows:return rows[:40],{"publisher":name,"status":"RECEIVED_FALLBACK","count":len(rows),"source":url,"sha256":sha256(raw).hexdigest(),"note":"RSS unavailable; archive publication dates only"}
+                except Exception:pass
+            return [],{"publisher":name,"status":"UNAVAILABLE","count":0,"source":FEEDS[name][1],"note":type(exc).__name__}
     with ThreadPoolExecutor(max_workers=3) as pool: result=list(pool.map(task,FEEDS))
     return dedup([r for rows,_ in result for r in rows]),[a for _,a in result]

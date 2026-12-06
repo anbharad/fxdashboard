@@ -80,7 +80,7 @@ FRED_SERIES={
 "EUR_UNEMPLOYMENT":("EUR","LRHUTTTTEZM156S","Harmonized unemployment rate (OECD)","percent, SA","M"),
 "GBP_UNEMPLOYMENT":("GBP","LRHUTTTTGBM156S","Harmonized unemployment rate (OECD)","percent, SA","M"),
 "JPY_UNEMPLOYMENT":("JPY","LRHUTTTTJPM156S","Harmonized unemployment rate (OECD)","percent, SA","M"),
-"CHF_UNEMPLOYMENT":("CHF","LRHUTTTTCHM156S","Harmonized unemployment rate (OECD)","percent, SA","M"),
+"CHF_UNEMPLOYMENT":("CHF","LRHUTTTTCHQ156S","Harmonized unemployment rate (OECD; quarterly)","percent, SA","Q"),
 "AUD_UNEMPLOYMENT":("AUD","LRHUTTTTAUM156S","Harmonized unemployment rate (OECD)","percent, SA","M"),
 }
 def parse_fred(raw,as_of,code):
