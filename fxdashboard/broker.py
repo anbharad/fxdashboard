@@ -46,19 +46,29 @@ def safe_broker_error(exc):
     if isinstance(exc,requests.HTTPError) and exc.response is not None:
         status=exc.response.status_code
         code=None
+        shape=""
         try:
-            candidate=exc.response.json().get("errorCode")
+            body=exc.response.json()
+            candidate=body.get("errorCode") if isinstance(body,dict) else None
             if isinstance(candidate,str) and (candidate in SAFE_CODES or _displayable_code(candidate)):
                 code=candidate
+            elif isinstance(body,dict):
+                keys=[k for k in body if isinstance(k,str) and re.fullmatch(r"[A-Za-z_]{1,30}",k)][:5]
+                shape=(" [response had no Capital.com error code" + (f"; JSON fields: {', '.join(keys)}" if keys else "; empty JSON")
+                       + ("; errorCode present but not in Capital.com format" if candidate is not None else "") + "]")
+            else:
+                shape=" [response JSON was not an object]"
         except (ValueError,AttributeError):
-            pass
+            ctype=(exc.response.headers.get("Content-Type") or "none").split(";")[0].strip()[:40]
+            n=len(exc.response.content or b"")
+            shape=f" [non-JSON response: content-type {ctype}, {n} bytes]"
         advice=SAFE_CODES.get(code)
         if not advice:
             advice={400:"Check the identifier, custom API-key password and encryption setting.",
                     401:"Check the demo API key, identifier and custom API-key password.",
                     403:"Check API key permissions, activation and account status.",
                     429:"Rate limit reached. Avoid repeated requests."}.get(status,"Check broker service availability.")
-        return f"Capital.com demo API — HTTP {status}"+(f" ({code})" if code else "")+". "+advice
+        return f"Capital.com demo API — HTTP {status}"+(f" ({code})" if code else "")+". "+advice+shape
     if isinstance(exc,requests.Timeout):
         return "Capital.com demo API timed out. Check connectivity or retry later."
     if isinstance(exc,requests.ConnectionError):

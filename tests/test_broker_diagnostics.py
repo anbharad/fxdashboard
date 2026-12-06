@@ -79,3 +79,11 @@ def test_capital_shaped_unknown_code_is_shown_but_other_strings_hidden():
     assert "HTTP 401" in msg and "error.invalid.session.token" in msg
     for bad in ("error.invalid details","error.x@y.com","error."+"a"*80,"Error.Invalid","mypassword123"):
         assert bad not in safe_broker_error(response(401,'{"errorCode":"%s"}'%bad))
+
+
+def test_no_code_reports_shape_only():
+    msg=safe_broker_error(response(401,'{"status":"FAILED","message":"secret detail for mr@x.com"}'))
+    assert "no Capital.com error code" in msg and "status, message" in msg
+    assert "secret detail" not in msg and "mr@x.com" not in msg
+    msg=safe_broker_error(response(401,''))
+    assert "non-JSON response" in msg and "0 bytes" in msg
