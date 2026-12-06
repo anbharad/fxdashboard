@@ -4,6 +4,8 @@ import json
 import streamlit as st
 from fxdashboard.storage import Store,KINDS
 from fxdashboard.archive import candidates
+from fxdashboard import performance as P
+import pandas as pd
 
 def render(secret_section):
     st.header("Research archive")
@@ -21,6 +23,7 @@ def render(secret_section):
         st.session_state.pop("scheduled_rows",None)
         st.session_state.pop("scheduled_payload",None)
         st.session_state.pop("forward_rows",None)
+        st.session_state.pop("performance_snapshot",None)
         return
     if st.button("Initialize / verify database"):
         try:
@@ -67,6 +70,25 @@ def render(secret_section):
             except Exception:
                 st.session_state.pop("forward_rows",None);st.error("Journal query failed.")
         st.dataframe(st.session_state.get("forward_rows",[]),hide_index=True,width="stretch")
+    with st.expander("Forward model performance"):
+        st.caption("Separate model, session and horizon cohorts; no trading P&L or significance claims.")
+        if st.button("Evaluate forward models"):
+            try:
+                db=Store.postgres(dsn)
+                try:st.session_state.performance_snapshot=P.load(db)
+                finally:db.close()
+            except Exception:
+                st.session_state.pop("performance_snapshot",None)
+                st.error("Performance evaluation failed; no partial metrics displayed.")
+        result=st.session_state.get("performance_snapshot")
+        if result is not None:
+            st.caption(result["notice"])
+            if result["truncated"]:st.warning("Only the latest 2,000 predictions evaluated; older history excluded.")
+            if not result["rows"]:st.info("No prospective predictions recorded yet.")
+            else:
+                df=pd.DataFrame(result["rows"])
+                st.dataframe(df,hide_index=True,width="stretch")
+                st.download_button("Download performance metrics",df.to_csv(index=False),"forward_performance.csv","text/csv")
     kind=st.selectbox("Archive category",sorted(KINDS))
     if st.button("List archived snapshots"):
         try:
