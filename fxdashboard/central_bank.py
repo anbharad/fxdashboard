@@ -279,10 +279,38 @@ def apply_approved(currencies,audit,approved,as_of):
             dates=pd.to_datetime(current.get("obs"),errors="coerce")
             if dates.notna().any() and dates.max().date()>date.fromisoformat(doc.date):continue
         cur[c]=replace(cur.get(c,CurrencyInputs()),cb_decision=p["decision"],cb_hold_bias=p["hold_bias"] or 0)
-        rows.append({"ccy":c,"factor":"F-CB","status":"REVIEWED_AI","value":p["score"],"obs":doc.date,
+        rows.append({"ccy":c,"factor":"F-CB","status":"REVIEWED_NLP" if p.get("method")=="cb-nlp-v1" else "REVIEWED_AI","value":p["score"],"obs":doc.date,
                      "source":doc.url,"fetched":doc.fetched_utc,"sha256":doc.sha256,
-                     "note":"Session approval "+stamp+"; "+VERSION+"; model "+p.get("model","unknown")})
+                     "note":"Session approval "+stamp+"; "+p.get("method",VERSION)+"; model "+p.get("model","unknown")})
     if rows:
         mask=(a.get("factor",pd.Series(index=a.index,dtype=str))=="F-CB")&a.get("ccy",pd.Series(index=a.index,dtype=str)).isin([r["ccy"] for r in rows])
         a=pd.concat([a.loc[~mask],pd.DataFrame(rows)],ignore_index=True)
     return cur,a
+
+def collect_previous(current):
+    """Discover previous meeting from official listings, including previous year if necessary."""
+    c=current.currency
+    cutoff=date.fromisoformat(current.date)
+    _,_,template=BANKS[c]
+    matches={}
+    for year in (cutoff.year,cutoff.year-1):
+        try:
+            listing,raw=fetch(c,template.format(year=year))
+            for url,hint,title in discover(c,raw,listing,cutoff):
+                if url!=current.url and (hint is None or hint<cutoff):
+                    matches[url]=(url,hint,title)
+        except Exception:continue
+    dated=sorted((x for x in matches.values() if x[1]),key=lambda x:x[1],reverse=True)[:4]
+    undated=[x for x in matches.values() if x[1] is None][:4]
+    docs=[]
+    for url,hint,title in dated+undated:
+        try:
+            final,body=fetch(c,url)
+            text=extract(body,final)
+            stamp=hint or next(iter(text_dates(text[:2500])),None)
+            if stamp and stamp<cutoff:
+                docs.append(Statement(c,current.bank,stamp.isoformat(),final,title,text,sha256(body).hexdigest(),
+                                      utcnow().isoformat(),"discovered previous candidate"))
+        except Exception:continue
+    if not docs:raise ValueError("No previous official statement candidate")
+    return max(docs,key=lambda d:d.date)
