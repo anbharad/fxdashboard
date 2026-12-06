@@ -55,6 +55,7 @@ def test_zero_weights_do_not_produce_score():
 
 def test_streamlit_demo_smoke():
     from streamlit.testing.v1 import AppTest
-    app=AppTest.from_file("dashboard.py",default_timeout=45).run()
+    from pathlib import Path
+    app=AppTest.from_file(Path(__file__).resolve().parents[1]/"dashboard.py",default_timeout=45).run()
     assert not app.exception
     assert any("FX Dashboard" in t.value for t in app.title)
