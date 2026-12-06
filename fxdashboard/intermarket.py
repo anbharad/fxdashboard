@@ -94,7 +94,7 @@ def aligned_correlation(asset,fx_level,method,window=60,min_pairs=MIN_PAIRS):
     pair=pd.concat([a.rename("asset"),f.rename("fx")],axis=1)
     pair=pair.loc[common.index.to_series().diff().dt.days.le(4)].replace([np.inf,-np.inf],np.nan).dropna().tail(window)
     n=len(pair)
-    corr=float(pair.asset.corr(pair.fx)) if n>=min_pairs and pair.asset.nunique()>1 and pair.fx.nunique()>1 else None
+    corr=float(pair.asset.corr(pair.fx)) if n>=min_pairs and pair.asset.std()>1e-10 and pair.fx.std()>1e-10 else None
     if corr is not None and not np.isfinite(corr):corr=None
     return {"correlation":corr,"n":n,"start":str(pair.index[0].date()) if n else None,"end":str(pair.index[-1].date()) if n else None}
 
