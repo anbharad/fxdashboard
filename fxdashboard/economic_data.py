@@ -83,6 +83,13 @@ FRED_SERIES={
 "CHF_UNEMPLOYMENT":("CHF","LRHUTTTTCHQ156S","Harmonized unemployment rate (OECD; quarterly)","percent, SA","Q"),
 "AUD_UNEMPLOYMENT":("AUD","LRHUTTTTAUM156S","Harmonized unemployment rate (OECD)","percent, SA","M"),
 }
+# Monthly OECD benchmark yields; not substitutes for daily two-year scoring factors.
+YIELD_COUNTRIES={"USD":("US","United States"),"EUR":("DE","Germany (EUR benchmark only)"),
+                 "GBP":("GB","United Kingdom"),"JPY":("JP","Japan"),"CHF":("CH","Switzerland"),"AUD":("AU","Australia")}
+for currency,(country,label) in YIELD_COUNTRIES.items():
+    FRED_SERIES[currency+"_10Y_MONTHLY"]=(currency,"IRLTLT01"+country+"M156N",
+        label+" OECD 10-year government benchmark yield","percent, NSA","M")
+
 def parse_fred(raw,as_of,code):
     import io
     ccy,sid,label,units,freq=FRED_SERIES[code]
@@ -95,12 +102,32 @@ def parse_fred(raw,as_of,code):
         p=pd.Period(pd.Timestamp(r[date_col]),freq=freq)
         if p.end_time.date()>=as_of.date() or pd.isna(r[sid]) or str(r[sid])==".":continue
         v=float(r[sid])
-        if not np.isfinite(v) or v<0 or ("UNEMPLOYMENT" in code and v>100) or str(p) in seen:raise ValueError("Invalid FRED observation")
+        if not np.isfinite(v) or (v<0 and not code.endswith("_10Y_MONTHLY")) or (code.endswith("_10Y_MONTHLY") and not -5<=v<=30) or ("UNEMPLOYMENT" in code and v>100) or str(p) in seen:raise ValueError("Invalid FRED observation")
         seen.add(str(p))
         rows.append({"currency":ccy,"series":code,"indicator":label,"period":str(p),"units":units,
                      "value":v,"source":FRED_URL+"?id="+sid,"retrieved_utc":as_of.isoformat(),
                      "vintage":"latest retrieved; revisions possible","sha256":sha256(raw).hexdigest()})
     return rows
+
+def yield_differentials(rows,as_of):
+    """Match monthly periods exactly; no extrapolation or mixing daily yields."""
+    from itertools import combinations
+    grouped={}
+    for r in rows:
+        if r["series"].endswith("_10Y_MONTHLY"):
+            grouped.setdefault(r["currency"],{})[r["period"]]=r
+    result=[]
+    for a,b in combinations(YIELD_COUNTRIES,2):
+        aa,bb=grouped.get(a,{}),grouped.get(b,{})
+        common=sorted(set(aa)&set(bb))
+        if not common:continue
+        period=common[-1];x,y=aa[period],bb[period]
+        age=(as_of.date()-pd.Period(period,freq="M").end_time.date()).days
+        result.append({"pair":a+"/"+b,"period":period,"spread_bp":round((x["value"]-y["value"])*100,4),
+            "base_benchmark":x["indicator"],"quote_benchmark":y["indicator"],
+            "status":"STALE" if age>75 else "RECEIVED","age_days":age,
+            "sources":[x["source"],y["source"]],"source_hashes":[x["sha256"],y["sha256"]]})
+    return result
 
 def collect():
     def task(code):
@@ -119,7 +146,11 @@ def collect():
             else:
                 raw=get(FRED_URL,{"id":FRED_SERIES[code][1]});rows=parse_fred(raw,datetime.now(timezone.utc),code)
             if not rows:raise ValueError("Empty series")
-            return rows,{"series":code,"status":"RECEIVED_FALLBACK" if errors else "RECEIVED","count":len(rows),"provider":"FRED","note":"; ".join(errors)}
+            latest=max(r["period"] for r in rows)
+            freq="Q" if "Q" in latest else "M"
+            age=(datetime.now(timezone.utc).date()-pd.Period(latest,freq=freq).end_time.date()).days
+            status="STALE" if age>(180 if freq=="Q" else 75) else "RECEIVED_FALLBACK" if errors else "RECEIVED"
+            return rows,{"series":code,"status":status,"count":len(rows),"provider":"FRED","latest_period":latest,"age_days":age,"note":"; ".join(errors)}
         except Exception as exc:
             errors.append("FRED: "+type(exc).__name__)
             return [],{"series":code,"status":"UNAVAILABLE","note":"; ".join(errors)}

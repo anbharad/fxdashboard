@@ -70,6 +70,7 @@ def collect(data_dir,slot,bls_key=None):
         if k in result:
             rows,audit=result[k]
             if k=="economics":
+                payload["monthly_yield_differentials"]=E.yield_differentials(rows,datetime.now(timezone.utc))
                 # latest per series, not entire revised historical series.
                 rows=list({r["series"]:r for r in sorted(rows,key=lambda x:x["period"])}.values())
             if k=="news":rows=rows[:20]
