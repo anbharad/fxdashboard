@@ -26,3 +26,49 @@ def test_demo_configuration_and_missing_values():
         validate_credentials(dict(c,password=""))
     with pytest.raises(BrokerConfigurationError):
         validate_credentials(dict(c,encrypted="false"))
+
+def test_key_probe_never_logs_in(monkeypatch):
+    from fxdashboard.broker import demo_auth_probe
+    from fxsignal.connectors import capital
+    class Client:
+        def __init__(self,*args,demo):
+            assert demo is True
+        def encryption_key(self):
+            return {"encryptionKey":"fixture","timeStamp":123}
+        def login(self,encrypted=False):
+            raise AssertionError("Key-only probe must not log in")
+    monkeypatch.setattr(capital,"CapitalClient",Client)
+    c=dict(api_key="fixture",identifier="fixture@example.com",password="fixture",demo=True)
+    rows=demo_auth_probe(c,encrypted=False)
+    assert len(rows)==1 and rows[0]["status"]=="PASS"
+
+def test_probe_session_method_and_sanitized_failure(monkeypatch):
+    from fxdashboard.broker import demo_auth_probe
+    from fxsignal.connectors import capital
+    attempts=[]
+    class Client:
+        def __init__(self,*args,demo):
+            assert demo is True
+        def encryption_key(self):
+            return {"encryptionKey":"fixture","timeStamp":123}
+        def login(self,encrypted=False):
+            attempts.append(encrypted)
+            if not encrypted: raise response(401,'{"errorCode":"unknown-secret"}')
+    monkeypatch.setattr(capital,"CapitalClient",Client)
+    c=dict(api_key="fixture",identifier="fixture@example.com",password="fixture",demo=True)
+    rows=demo_auth_probe(c,encrypted=False,check_session=True)
+    assert rows[-1]["status"]=="FAIL" and "HTTP 401" in rows[-1]["detail"]
+    assert "unknown-secret" not in str(rows)
+    rows=demo_auth_probe(c,encrypted=True,check_session=True)
+    assert rows[-1]["status"]=="PASS" and attempts==[False,True]
+
+def test_probe_key_failure_stops_before_session(monkeypatch):
+    from fxdashboard.broker import demo_auth_probe
+    from fxsignal.connectors import capital
+    class Client:
+        def __init__(self,*args,demo): pass
+        def encryption_key(self): raise response(401,'{}')
+        def login(self,encrypted=False): pytest.fail("No login after failed key probe")
+    monkeypatch.setattr(capital,"CapitalClient",Client)
+    rows=demo_auth_probe(dict(api_key="key",identifier="email",password="pw"),encrypted=False,check_session=True)
+    assert len(rows)==1 and rows[0]["status"]=="FAIL"

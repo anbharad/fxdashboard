@@ -11,7 +11,7 @@ from fxdashboard import __version__
 from fxdashboard import report as R
 from fxdashboard.providers import demo_snapshot, live_snapshot
 from fxdashboard.public_market import public_snapshot
-from fxdashboard.broker import safe_broker_error, validate_credentials, BrokerConfigurationError
+from fxdashboard.broker import safe_broker_error, validate_credentials, BrokerConfigurationError, demo_auth_probe
 
 ROOT=Path(__file__).resolve().parent
 st.set_page_config(page_title="FX Dashboard | Currency Intelligence",layout="wide",page_icon="📊")
@@ -42,12 +42,40 @@ with st.sidebar:
             st.stop()
         snap=st.session_state.public_snapshot
     elif mode.startswith("Current"):
+        def broker_credentials():
+            try: c=dict(st.secrets["capital"])
+            except Exception: raise BrokerConfigurationError("Missing [capital] section in this app's Streamlit Secrets.") from None
+            if "api_key" not in c and "com" in c:
+                c=dict(c["com"])
+            return validate_credentials(c)
+        auth_method=st.radio("Authentication method",["Use Secrets setting","Plain API-key password","Encrypted API-key password"],key="broker_auth")
+        def selected_credentials():
+            c=broker_credentials().copy()
+            if auth_method!="Use Secrets setting":
+                c["encrypted"]=auth_method=="Encrypted API-key password"
+            return c
+        with st.expander("Capital.com connection diagnostics",expanded=True):
+            st.caption("Demo environment only. No secret values or session tokens displayed. Each session test makes at most one login attempt.")
+            if st.button("1. Check API key only"):
+                try:
+                    c=selected_credentials()
+                    st.session_state["broker_probe"]=demo_auth_probe(c,encrypted=c.get("encrypted",False))
+                except Exception as exc:
+                    st.session_state["broker_probe"]=[{"check":"Configuration","status":"FAIL","detail":safe_broker_error(exc)}]
+            if st.button("2. Test selected login method"):
+                try:
+                    c=selected_credentials()
+                    st.session_state["broker_probe"]=demo_auth_probe(c,encrypted=c.get("encrypted",False),check_session=True)
+                except Exception as exc:
+                    st.session_state["broker_probe"]=[{"check":"Configuration","status":"FAIL","detail":safe_broker_error(exc)}]
+            for row in st.session_state.get("broker_probe",[]):
+                message=row["check"]+" — "+row["status"]+": "+row["detail"]
+                if row["status"]=="PASS": st.success(message)
+                else: st.error(message)
         if st.button("Fetch / refresh market and macro data",type="primary"):
             st.session_state.pop("fx_snapshot",None)
             try:
-                try: c=dict(st.secrets["capital"])
-                except Exception: raise BrokerConfigurationError("Missing [capital] section in this app\u0027s Streamlit Secrets.") from None
-                c=validate_credentials(c.get("com",c))
+                c=selected_credentials()
                 try: key=st.secrets["bls"]["key"]
                 except Exception: key=None
                 with st.spinner("Fetching market and macro observations"):
