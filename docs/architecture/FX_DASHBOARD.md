@@ -24,7 +24,7 @@ New reporting layer: provider interfaces return a single dated snapshot; pure re
 ## Deployment and configuration
 - Local: pip install -r requirements.txt; streamlit run dashboard.py
 - Streamlit Cloud: choose anbharad/fxdashboard, tested branch, dashboard.py, Python 3.12.
-- Demo works with no secrets. For market observations, use a separate Capital.com DEMO API key, identifier and password in Streamlit secrets, with demo=true and optional encrypted=true. See .streamlit/secrets.toml.example. Optional [bls] key. Never reuse live-account credentials or paste them into GitHub.
+- Demo works with no secrets. For market observations, use a Capital.com DEMO API key (demo=true), or — by explicit opt-in — the LIVE server read-only (demo=false plus allow_live_readonly=true). The client allowlist permits only login and price/market reads in both cases; no account, position or order endpoints. See .streamlit/secrets.toml.example. Optional [bls] key. Never fund a live account for this app or paste credentials into GitHub.
 - Live data is requested only by an explicit refresh; the app does not fetch secrets from the old deployment.
 - No account sizing, order placement or scheduled jobs.
 

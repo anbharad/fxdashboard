@@ -7,7 +7,7 @@ from fxsignal import intelligence as I
 from fxsignal.connectors.capital import CapitalClient
 from fxsignal.macro import CurrencyInputs, Obs
 from fxsignal import macrodata
-from fxdashboard.broker import validate_credentials, safe_broker_error
+from fxdashboard.broker import validate_credentials, safe_broker_error, env_label
 
 def demo_snapshot():
     as_of=pd.Timestamp("2026-02-10 15:00",tz="Europe/Berlin").tz_convert("UTC")
@@ -29,10 +29,11 @@ def demo_snapshot():
     return as_of,frames,cur,18.0,0.0,pd.DataFrame(audit)
 
 def live_snapshot(credentials, data_dir: Path, bls_key=None):
-    """Explicit fetch only. No account endpoints or live-account authentication."""
+    """Explicit fetch only. Login + price reads only (client allowlist); live server only when allow_live_readonly = true."""
     as_of=pd.Timestamp.now(tz="UTC").floor("min")
     validate_credentials(credentials)
-    cl=CapitalClient(credentials["api_key"],credentials["identifier"],credentials["password"],demo=True)
+    cl=CapitalClient(credentials["api_key"],credentials["identifier"],credentials["password"],demo=credentials.get("demo",True))
+    src="Capital.com "+env_label(credentials)
     cl.login(encrypted=bool(credentials.get("encrypted",False)))
     frames={}
     price_audit=[]
@@ -41,9 +42,9 @@ def live_snapshot(credentials, data_dir: Path, bls_key=None):
             h=cl.candles(p,"H1",as_of-pd.Timedelta(days=110),as_of)
             # Never include the in-progress hour, even if macro fetching later crosses an hour boundary.
             frames[p]=h.loc[h.index+pd.Timedelta(hours=1)<=as_of] if len(h) else h
-            price_audit.append({"ccy":c,"factor":"H1","status":"RECEIVED" if len(frames[p]) else "MISSING","source":"Capital.com demo"})
+            price_audit.append({"ccy":c,"factor":"H1","status":"RECEIVED" if len(frames[p]) else "MISSING","source":src})
         except Exception as exc:
-            price_audit.append({"ccy":c,"factor":"H1","status":"SOURCE_ERROR","source":"Capital.com demo","note":safe_broker_error(exc)})
+            price_audit.append({"ccy":c,"factor":"H1","status":"SOURCE_ERROR","source":src,"note":safe_broker_error(exc)})
     macrodata.BLS_KEY=bls_key
     try:
         mb=macrodata.build(pd.Timestamp.now(tz="UTC"),data_dir)

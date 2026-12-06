@@ -10,8 +10,12 @@ def validate_credentials(c):
     missing=[k for k in ("api_key","identifier","password") if not isinstance(c.get(k),str) or not c[k].strip()]
     if missing:
         raise BrokerConfigurationError("Missing or empty Capital.com secret fields: "+", ".join(missing))
-    if c.get("demo",True) is not True:
-        raise BrokerConfigurationError("This application requires demo = true. Live accounts are disabled.")
+    demo=c.get("demo",True)
+    if not isinstance(demo,bool):
+        raise BrokerConfigurationError("Set demo = true or false (TOML boolean, without quotation marks).")
+    if demo is False and c.get("allow_live_readonly") is not True:
+        raise BrokerConfigurationError("Live server requested (demo = false). Add allow_live_readonly = true to [capital] to "
+                                       "confirm read-only live market data, or use a demo account with demo = true.")
     if not isinstance(c.get("encrypted",False),bool):
         raise BrokerConfigurationError("Set encrypted = true or false (TOML boolean, without quotation marks).")
     if any(c[k]!=c[k].strip() for k in ("api_key","identifier","password")):
@@ -19,18 +23,19 @@ def validate_credentials(c):
     return c
 
 SAFE_CODES = {
-    "error.invalid.api.key": "Check the API key belongs to the DEMO environment, is enabled and has not expired.",
+    "error.invalid.api.key": "Check the API key belongs to the selected environment (demo/live), is enabled and has not expired.",
     "error.invalid.details": "Check the login identifier and custom API-key password (not the normal account password).",
     "error.invalid.credentials": "Check the login identifier and custom API-key password.",
     "error.invalid.password": "Check the custom API-key password and encrypted setting.",
     "error.invalid.encryption.key": "Check the encryption setting; obtain a fresh encryption key.",
     "error.invalid.encrypted.password": "Check the encryption setting and API-key password.",
-    "error.security.api.key.invalid": "Check the demo API key and its validity.",
+    "error.security.api.key.invalid": "Check the API key and its validity.",
     "error.security.invalid-details": "Check the login identifier and custom API-key password.",
     "error.too.many.requests": "Rate limit reached; avoid repeated login attempts.",
     "error.null.api.key": "The API key header was empty. Check api_key in Secrets.",
     "error.null.identifier": "The identifier was empty. Use your Capital.com login email.",
     "error.null.password": "The password was empty. Use the custom API-key password.",
+    "error.null.accountId": "Login accepted but no trading account exists on this server (e.g. no demo account opened).",
 }
 # Capital.com error codes are short dotted identifiers (e.g. error.invalid.details). Codes in this strict shape carry
 # no user data and are shown even if not listed above; anything else stays hidden.
@@ -39,6 +44,10 @@ _CODE_RE = re.compile(r"^error\.[A-Za-z0-9][A-Za-z0-9._\-]{0,73}$")
 
 def _displayable_code(candidate):
     return isinstance(candidate, str) and len(candidate) <= 80 and bool(_CODE_RE.fullmatch(candidate))
+
+def env_label(c):
+    return "Demo" if c.get("demo",True) else "LIVE (read-only)"
+
 
 def safe_broker_error(exc):
     if isinstance(exc,BrokerConfigurationError):
@@ -65,28 +74,29 @@ def safe_broker_error(exc):
         advice=SAFE_CODES.get(code)
         if not advice:
             advice={400:"Check the identifier, custom API-key password and encryption setting.",
-                    401:"Check the demo API key, identifier and custom API-key password.",
+                    401:"Check the API key, identifier and custom API-key password.",
                     403:"Check API key permissions, activation and account status.",
                     429:"Rate limit reached. Avoid repeated requests."}.get(status,"Check broker service availability.")
-        return f"Capital.com demo API — HTTP {status}"+(f" ({code})" if code else "")+". "+advice+shape
+        return f"Capital.com API — HTTP {status}"+(f" ({code})" if code else "")+". "+advice+shape
     if isinstance(exc,requests.Timeout):
-        return "Capital.com demo API timed out. Check connectivity or retry later."
+        return "Capital.com API timed out. Check connectivity or retry later."
     if isinstance(exc,requests.ConnectionError):
-        return "Could not connect to the Capital.com demo API."
-    return "Capital.com operation failed ("+type(exc).__name__+"). Check the demo credentials and service status."
+        return "Could not connect to the Capital.com API."
+    return "Capital.com operation failed ("+type(exc).__name__+"). Check the credentials and service status."
 
 def demo_auth_probe(credentials, *, encrypted, check_session=False):
-    """Explicit, demo-only probe. Key check alone does not authenticate a session."""
+    """Explicit probe on the configured server (demo, or live read-only when opted in). Key check alone does not
+    authenticate a session. The client's allowlist permits only login and price/market reads."""
     from fxsignal.connectors.capital import CapitalClient
     c=validate_credentials(credentials)
-    client=CapitalClient(c["api_key"],c["identifier"],c["password"],demo=True)
+    client=CapitalClient(c["api_key"],c["identifier"],c["password"],demo=c.get("demo",True))
     rows=[]
     try:
         result=client.encryption_key()
         if not isinstance(result,dict) or not result.get("encryptionKey") or result.get("timeStamp") is None:
             rows.append({"check":"API key / encryption endpoint","status":"UNEXPECTED RESPONSE","detail":"Expected encryption metadata missing."})
             return rows
-        rows.append({"check":"API key / encryption endpoint","status":"PASS","detail":"Demo endpoint returned encryption metadata. This does not verify the identifier or password."})
+        rows.append({"check":"API key / encryption endpoint","status":"PASS","detail":env_label(c)+" endpoint returned encryption metadata. This does not verify the identifier or password."})
     except Exception as exc:
         rows.append({"check":"API key / encryption endpoint","status":"FAIL","detail":safe_broker_error(exc)})
         return rows
