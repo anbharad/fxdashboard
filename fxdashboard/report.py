@@ -119,7 +119,7 @@ def technical(frames, as_of):
         rows.append(row)
     return pd.DataFrame(rows)
 
-def markdown_report(scores, pairs, as_of, price_as_of, source, model, audit, events, technical_table):
+def markdown_report(scores, pairs, as_of, price_as_of, source, model, audit, events, technical_table, price_label="Last common completed price session (UTC)"):
     """Portable Markdown, with explicit sources and unavailable values."""
     def table(df, cols):
         if df.empty: return "Unavailable."
@@ -134,7 +134,7 @@ def markdown_report(scores, pairs, as_of, price_as_of, source, model, audit, eve
     sc=scores.rename_axis("Currency").reset_index()
     ew=scores.attrs.get("effective_weights",{})
     return "\n\n".join(["# FX Dashboard — Daily Currency Intelligence",NOTICE,
-        f"**Report time (Berlin):** {ts}\n\n**Data:** {source}\n\n**Last common completed price session (UTC):** {price_as_of or 'Unavailable'}\n\n**Model:** {model}",
+        f"**Report time (Berlin):** {ts}\n\n**Data:** {source}\n\n**{price_label}:** {price_as_of or 'Unavailable'}\n\n**Model:** {model}",
         "Effective weights: "+(", ".join(f"{k} {v:.1%}" for k,v in ew.items()) or "None")+
         ". Explicit omissions: "+(", ".join(scores.attrs.get("omitted",[])) or "None"),
         "## Currency ranking",table(sc,["Currency","Fundamental","Market","Sentiment","Combined","Coverage","status","missing"]),

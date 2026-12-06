@@ -10,6 +10,7 @@ from fxsignal.inputs import load_events
 from fxdashboard import __version__
 from fxdashboard import report as R
 from fxdashboard.providers import demo_snapshot, live_snapshot
+from fxdashboard.public_market import public_snapshot
 
 ROOT=Path(__file__).resolve().parent
 st.set_page_config(page_title="FX Dashboard | Currency Intelligence",layout="wide",page_icon="📊")
@@ -18,14 +19,28 @@ st.caption(f"Currency Intelligence · {__version__} · Europe/Berlin · Research
 st.warning(R.NOTICE)
 with st.sidebar:
     st.header("Data & scoring")
-    mode=st.radio("Data source",["Synthetic demonstration","Current market data (Capital.com demo)"])
+    mode=st.radio("Data source",["Synthetic demonstration","Official daily reference rates (ECB + macro)","Current market data (Capital.com demo)"])
     model=st.selectbox("Model",list(I.MODELS)+["Custom (display only)"])
     weights=I.MODELS.get(model,I.MODELS[next(iter(I.MODELS))]).copy()
     if model.startswith("Custom"):
         weights={k:st.slider(k,0,100,round(v*100)) for k,v in weights.items()}
     omit=st.checkbox("Explicitly omit PMI if missing for all currencies",value=False)
     st.caption("Weights are analytical preferences, not validated forecasts.")
-    if mode.startswith("Current"):
+    if mode.startswith("Official"):
+        if st.button("Fetch / refresh ECB and macro data",type="primary"):
+            st.session_state.pop("public_snapshot",None)
+            try:
+                try: key=st.secrets["bls"]["key"]
+                except Exception: key=None
+                with st.spinner("Fetching official daily rates and macro observations"):
+                    st.session_state.public_snapshot=public_snapshot(ROOT/"data",key)
+            except Exception as exc:
+                st.error(f"Fetch failed ({type(exc).__name__}). No synthetic fallback.")
+        if "public_snapshot" not in st.session_state:
+            st.info("Select Fetch to load published reference rates and economic data. No broker key required.")
+            st.stop()
+        snap=st.session_state.public_snapshot
+    elif mode.startswith("Current"):
         if st.button("Fetch / refresh market and macro data",type="primary"):
             st.session_state.pop("fx_snapshot",None)
             try:
@@ -45,21 +60,36 @@ with st.sidebar:
         snap=st.session_state.fx_snapshot
     else:
         snap=demo_snapshot()
-now,frames,cur,vc,vchg,audit=snap
 demo=mode.startswith("Synthetic")
-source="SYNTHETIC — not current data" if demo else "Capital.com demo H1 + macro sources (see audit)"
-if demo: st.info("SYNTHETIC DEMONSTRATION. Values and dates are examples only.")
-else: st.info("Market observations are from the demo data feed; no account or order endpoints are used.")
-levels=R.daily_levels(frames,now)
+public=mode.startswith("Official")
+if public:
+    now,levels,cur,vc,vchg,audit=snap
+    frames={}
+    source="ECB daily reference rates + macro sources; not intraday prices"
+    st.info("Official ECB reference rates, generally published around 16:00 on working days. No executable prices, hourly candles or intraday technical analysis.")
+else:
+    now,frames,cur,vc,vchg,audit=snap
+    levels=R.daily_levels(frames,now)
+    source="SYNTHETIC — not current data" if demo else "Capital.com demo H1 + macro sources (see audit)"
+    if demo: st.info("SYNTHETIC DEMONSTRATION. Values and dates are examples only.")
+    else: st.info("Market observations are from the demo data feed; no account or order endpoints are used.")
 last=levels.index[-1] if len(levels) else None
 price=R.observed_strength(levels)
-if last is None or now-last>pd.Timedelta(hours=96):
+if public:
+    stale=last is None or (now.tz_convert("Europe/Berlin").date()-last.date()).days>4
+    price_label="Last ECB observation date"
+    price_as_of=str(last.date()) if last is not None else None
+else:
+    stale=last is None or now-last>pd.Timedelta(hours=96)
+    price_label="Last common completed NY session (UTC)"
+    price_as_of=str(last) if last is not None else None
+if stale:
     price.loc[:,:]=np.nan
-    st.warning("No sufficiently recent common completed price session (96-hour maximum). Price scores blocked.")
+    st.warning("No sufficiently recent common price observations. Price scores blocked.")
 stale_snapshot=not demo and pd.Timestamp.now(tz="UTC")-now>pd.Timedelta(hours=3)
 if stale_snapshot:
     st.warning("Snapshot is more than 3 hours old. Refresh for current observations. Historical snapshot remains visible.")
-st.caption(f"Snapshot: {now.tz_convert('Europe/Berlin'):%Y-%m-%d %H:%M %Z} · last common completed NY session: {last if last is not None else 'Unavailable'}")
+st.caption(f"Snapshot: {now.tz_convert('Europe/Berlin'):%Y-%m-%d %H:%M %Z} · {price_label}: {price_as_of or 'Unavailable'}")
 try: t=R.score_context(cur,vc,vchg,price,weights,omit_growth=omit)
 except ValueError as e:
     st.error(str(e));st.stop()
@@ -85,7 +115,7 @@ if not distinct:
 tabs=st.tabs(["Overview","Macro & sentiment","Technical & risk","Daily report","Research & health"])
 with tabs[0]:
     st.subheader("Relative market strength")
-    horizon=st.radio("Completed session horizon",[1,5,20],index=1,horizontal=True)
+    horizon=st.radio("Observation horizon",[1,5,20],index=1,horizontal=True)
     observed=price[f"RS{horizon}d"].dropna().sort_values(ascending=False)*100
     if not observed.empty:
         fig=px.bar(observed.rename("Relative log return (%)").reset_index(),x="index",y="Relative log return (%)",
@@ -97,7 +127,7 @@ with tabs[0]:
         hist=levels.diff(horizon)
         hist=hist.sub(hist.mean(axis=1),axis=0)*100
         st.line_chart(hist.tail(60),y_label="Relative log return (%)")
-        st.caption("Historical chart: common completed sessions, not imputed across missing pairs.")
+        st.caption("Historical chart: common observations, not imputed across missing pairs. ECB mode uses daily fixings, not NY closes.")
     st.subheader("Currency intelligence — descriptive scores")
     show=t[["Fundamental","Market","Sentiment","Combined","Coverage","status","missing","Divergence"]].sort_values("Combined",ascending=False)
     st.dataframe(show.style.format({k:"{:+.2f}" for k in ["Fundamental","Market","Sentiment","Combined"]}|{"Coverage":"{:.0%}"},na_rep="N/A"),width="stretch")
@@ -145,8 +175,10 @@ with tabs[1]:
     st.caption("Actual-versus-consensus surprise data and automated calendar are not connected in this release.")
 with tabs[2]:
     st.subheader("D1 / H4 market structure")
-    st.dataframe(tech,width="stretch",hide_index=True)
-    st.caption("EMA20/EMA50 trend context from completed NY-aligned bars; no entry or target recommendation.")
+    if public: st.info("D1/H4 broker technical context unavailable in ECB reference-rate mode. Switch to the hourly demo feed for technical charts.")
+    else:
+        st.dataframe(tech,width="stretch",hide_index=True)
+        st.caption("EMA20/EMA50 trend context from completed NY-aligned bars; no entry or target recommendation.")
     if frames:
         p=st.selectbox("Observed pair",list(frames))
         h=R.closed_hourly(frames,now).get(p)
@@ -161,11 +193,12 @@ with tabs[2]:
     st.error("Capital protection: no real-money trade authorization. No broker orders or portfolio changes are available in this app.")
 with tabs[3]:
     st.subheader("Daily v10-style intelligence report")
-    md=R.markdown_report(t,pairs,now,last,source,model,audit,events,tech)
+    md=R.markdown_report(t,pairs,now,price_as_of,source,model,audit,events,tech,price_label=price_label)
     st.markdown(md)
     stamp=now.tz_convert("Europe/Berlin").strftime("%Y%m%d_%H%M")
     st.download_button("Download daily report (.md)",md,file_name=f"fx_daily_{stamp}.md",mime="text/markdown")
-    st.download_button("Download factor and ranking snapshot (.csv)",t.rename_axis("currency").reset_index().to_csv(index=False),
+    export=t.rename_axis("currency").reset_index().assign(snapshot_utc=now.isoformat(),source=source,model=model,price_observation=price_as_of)
+    st.download_button("Download factor and ranking snapshot (.csv)",export.to_csv(index=False),
                        file_name=f"fx_snapshot_{stamp}.csv",mime="text/csv")
 with tabs[4]:
     st.subheader("Research record — frozen")
