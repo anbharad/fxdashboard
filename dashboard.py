@@ -12,6 +12,7 @@ from fxdashboard import report as R
 from fxdashboard import central_bank as CB
 from fxdashboard.cb_ui import render as render_cb
 from fxdashboard.events_ui import render as render_events
+from fxdashboard.news_ui import render as render_news
 from fxdashboard.providers import demo_snapshot, live_snapshot
 from fxdashboard.public_market import public_snapshot
 from fxdashboard.broker import safe_broker_error, validate_credentials, BrokerConfigurationError, demo_auth_probe, env_label
@@ -29,12 +30,15 @@ def secret_section(name):
 
 
 st.warning(R.NOTICE)
-workspace=st.sidebar.radio("Workspace",["Currency dashboard","Central bank intelligence","Economic calendar & releases"],key="workspace")
+workspace=st.sidebar.radio("Workspace",["Currency dashboard","Central bank intelligence","Economic calendar & releases","Official news intelligence"],key="workspace")
 if workspace=="Central bank intelligence":
     render_cb(ROOT/"data",secret_section)
     st.stop()
 if workspace=="Economic calendar & releases":
     render_events()
+    st.stop()
+if workspace=="Official news intelligence":
+    render_news()
     st.stop()
 with st.sidebar:
     st.header("Data & scoring")

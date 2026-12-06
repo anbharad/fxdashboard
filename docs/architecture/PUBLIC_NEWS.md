@@ -1,0 +1,5 @@
+# Public news intelligence 0.5.2
+
+Keyless official RSS/Atom headline metadata. Fixed publisher URLs and HTTPS host allowlist, bounded download and redirects, timezone-aware dates, 30-day observation horizon, content fingerprint and source audit. Deduplicate same publisher and URL. Topics are deterministic phrase labels, not positive/negative sentiment or trading impact. Publisher country scope is not currency exposure. No article bodies, inference calls, trading integration or claims of complete news coverage. Sources may change their feed URLs or restrict access; unavailable feeds are explicit. Live source smoke requires at least one usable feed; report per-source coverage separately.
+
+Initial attempted sources: Fed, ECB, BoE, RBA, BIS, IMF. No fabricated fallback. Future work: BoJ/SNB official feeds, verified government/statistics sources, independent historical evaluation, and broader licensed reporting only if justified. No recurring expenditure authorized.
