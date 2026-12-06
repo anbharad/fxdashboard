@@ -28,10 +28,9 @@ class Store:
         conn.execute("PRAGMA foreign_keys=ON")
         return cls(conn)
     @classmethod
-    def postgres(cls,dsn):
-        import psycopg
-        # Enforce encrypted transport; do not print connection exceptions or DSN.
-        return cls(psycopg.connect(dsn,sslmode="verify-full",connect_timeout=8),True)
+    def postgres(cls,dsn,ca_certificate=None):
+        from fxdashboard.storage_tls import connect
+        return cls(connect(dsn,ca_certificate),True)
     def close(self):self.conn.close()
     def sql(self,s):return s.replace("?","%s") if self.postgres else s
     @contextmanager

@@ -1,0 +1,19 @@
+name: Hosted PostgreSQL TLS verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'psycopg[binary]>=3.2,<4' 'cryptography>=42'
+      - run: python tools/check_hosted_tls.py
+        env:
+          FX_STORAGE_DSN: ${{ secrets.FX_STORAGE_DSN }}
+          FX_STORAGE_CA_CERT: ${{ secrets.FX_STORAGE_CA_CERT }}
