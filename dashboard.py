@@ -11,6 +11,7 @@ from fxdashboard import __version__
 from fxdashboard import report as R
 from fxdashboard import central_bank as CB
 from fxdashboard.cb_ui import render as render_cb
+from fxdashboard.events_ui import render as render_events
 from fxdashboard.providers import demo_snapshot, live_snapshot
 from fxdashboard.public_market import public_snapshot
 from fxdashboard.broker import safe_broker_error, validate_credentials, BrokerConfigurationError, demo_auth_probe, env_label
@@ -28,9 +29,12 @@ def secret_section(name):
 
 
 st.warning(R.NOTICE)
-workspace=st.sidebar.radio("Workspace",["Currency dashboard","Central bank intelligence"],key="workspace")
+workspace=st.sidebar.radio("Workspace",["Currency dashboard","Central bank intelligence","Economic calendar & releases"],key="workspace")
 if workspace=="Central bank intelligence":
     render_cb(ROOT/"data",secret_section)
+    st.stop()
+if workspace=="Economic calendar & releases":
+    render_events()
     st.stop()
 with st.sidebar:
     st.header("Data & scoring")
@@ -225,7 +229,7 @@ with tabs[1]:
     st.subheader("Economic calendar — next seven days (Berlin)")
     if events.empty: st.info("No events available in the manual calendar. This does not establish that no events are scheduled.")
     else: st.dataframe(events,hide_index=True,width="stretch")
-    st.caption("Actual-versus-consensus surprise data and automated calendar are not connected in this release.")
+    st.caption("Open Economic calendar & releases for official meeting dates and timestamp-validated CSV surprise calculations.")
 with tabs[2]:
     st.subheader("D1 / H4 market structure")
     if public: st.info("D1/H4 broker technical context unavailable in ECB reference-rate mode. Switch to the hourly demo feed for technical charts.")

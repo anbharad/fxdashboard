@@ -14,3 +14,6 @@ model = "gpt-4o-mini"
 review_password = "YOUR_STRONG_REVIEW_PASSWORD"
 ```
 API usage is separately billed. The collection button works without an API key. Choose Central bank intelligence in Workspace, collect, inspect, analyse, approve, return to Currency dashboard, enable overlay and refresh. Do not expose keys in Git.
+
+## 0.5.1 keyless NLP
+Local Python rules use institution-specific decision subjects, conservative policy phrases, negation/context exclusions, exact statement quotations and the existing coverage/interval scoring. Unknown is not neutral. Batch local analysis and session-only explicit review require no API key; paid optional analysis still requires reviewer access. Previous statements are collected from official listings for a side-by-side evidence comparison; no assumption of consecutive dates and no numerical change-factor contribution. Classifications remain hypotheses and are not an automatic trading or forecast signal. Historical independently labeled decision/bias accuracy is not established by fixture tests. No shared approval state or credential changes.
