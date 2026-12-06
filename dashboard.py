@@ -11,6 +11,7 @@ from fxdashboard import __version__
 from fxdashboard import report as R
 from fxdashboard.providers import demo_snapshot, live_snapshot
 from fxdashboard.public_market import public_snapshot
+from fxdashboard.broker import safe_broker_error, validate_credentials, BrokerConfigurationError
 
 ROOT=Path(__file__).resolve().parent
 st.set_page_config(page_title="FX Dashboard | Currency Intelligence",layout="wide",page_icon="📊")
@@ -44,16 +45,15 @@ with st.sidebar:
         if st.button("Fetch / refresh market and macro data",type="primary"):
             st.session_state.pop("fx_snapshot",None)
             try:
-                c=dict(st.secrets["capital"])
-                c=c.get("com",c)
-                if c.get("demo",True) is not True:
-                    raise ValueError("Only demo credentials supported")
+                try: c=dict(st.secrets["capital"])
+                except Exception: raise BrokerConfigurationError("Missing [capital] section in this app\u0027s Streamlit Secrets.") from None
+                c=validate_credentials(c.get("com",c))
                 try: key=st.secrets["bls"]["key"]
                 except Exception: key=None
                 with st.spinner("Fetching market and macro observations"):
                     st.session_state.fx_snapshot=live_snapshot(c,ROOT/"data",key)
             except Exception as e:
-                st.error(f"Fetch failed ({type(e).__name__}). Check separate demo credentials and source availability.")
+                st.error(safe_broker_error(e))
         if "fx_snapshot" not in st.session_state:
             st.info("Configure the new app's own demo secrets, then select Fetch.")
             st.stop()
