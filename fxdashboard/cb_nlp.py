@@ -40,7 +40,9 @@ def decision(doc):
         first=re.search(r"the Monetary Policy Committee \(MPC\) voted by a majority of",text,re.I)
         if first:
             # The first explicit majority vote is in the current meeting summary.
-            text=text[first.start():].split(". ")[0]+"."
+            text=text[first.start():]
+            end=re.search(r"\.\s",text)
+            if end: text=text[:end.start()+1]
             # Decimal fractions are not followed by spaces in the official text.
     for s in sentences(text):
         if PAST_OR_CONDITIONAL.search(s):continue
