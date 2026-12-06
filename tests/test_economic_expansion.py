@@ -16,7 +16,7 @@ def test_fallback_is_explicit(monkeypatch):
         # Completed recent month/quarter, independent of CI execution date.
         from datetime import timedelta
         day=(datetime.now(timezone.utc).date().replace(day=1)-timedelta(days=1)).replace(day=1)
-        if sid in (E.GDP_ID,"LRHUTTTTCHQ156S"):
+        if sid==E.GDP_ID or any(v[1]==sid and v[4]=="Q" for v in E.FRED_SERIES.values()):
             first=day.replace(month=((day.month-1)//3)*3+1)
             if first.month+2>day.month:
                 prev=first-timedelta(days=1)
@@ -25,9 +25,9 @@ def test_fallback_is_explicit(monkeypatch):
         return ("observation_date,"+sid+"\n"+day.isoformat()+",4.0\n").encode()
     monkeypatch.setattr(E,"get",get)
     rows,audit=E.collect()
-    assert len(rows)==15
+    assert len(rows)==25
     assert {r["series"] for r in rows}==set(E.FRED_SERIES)|{"US_REAL_GDP"}
-    assert len(audit)==15
+    assert len(audit)==25
     assert next(a for a in audit if a["series"]=="US_CPI")["status"]=="RECEIVED_FALLBACK"
     assert next(a for a in audit if a["series"]=="JPY_UNEMPLOYMENT")["status"]=="RECEIVED"
 def test_invalid_unemployment():

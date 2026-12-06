@@ -90,6 +90,44 @@ for currency,(country,label) in YIELD_COUNTRIES.items():
     FRED_SERIES[currency+"_10Y_MONTHLY"]=(currency,"IRLTLT01"+country+"M156N",
         label+" OECD 10-year government benchmark yield","percent, NSA","M")
 
+# Real GDP levels (seasonally adjusted) and national consumer price indices.
+# Source-defined level units differ across countries; compare growth, never levels.
+FRED_SERIES.update({
+ "EUR_REAL_GDP":("EUR","CLVMNACSCAB1GQEA","Eurostat real GDP, changing euro-area composition","millions chained 2010 EUR, SA","Q"),
+ "GBP_REAL_GDP":("GBP","NGDPRSAXDCGBQ","IMF real GDP","source-defined domestic currency, SA","Q"),
+ "JPY_REAL_GDP":("JPY","JPNRGDPEXP","Cabinet Office real GDP","billions chained 2015 JPY, SA","Q"),
+ "CHF_REAL_GDP":("CHF","CLVMNACSAB1GQCH","Eurostat real GDP","millions chained 2010 national currency, SA","Q"),
+ "AUD_REAL_GDP":("AUD","NGDPRSAXDCAUQ","IMF real GDP","source-defined domestic currency, SA","Q"),
+ "EUR_CPI":("EUR","CP0000EZCCM086NEST","Eurostat HICP, changing euro-area composition","source-defined index, NSA","M"),
+ "GBP_CPI":("GBP","GBRCPALTT01IXNBM","OECD all-items CPI","source-defined index, NSA","M"),
+ "JPY_CPI":("JPY","JPNCPALTT01IXNBM","OECD all-items CPI","source-defined index, NSA","M"),
+ "CHF_CPI":("CHF","CHECPALTT01IXNBM","OECD all-items CPI","source-defined index, NSA","M"),
+ "AUD_CPI":("AUD","AUSCPALTT01IXNBQ","OECD all-items CPI (quarterly)","source-defined index, NSA","Q"),
+})
+
+def growth_rates(rows,as_of):
+    """Exact calendar-period comparisons, without filling gaps or mixing index bases."""
+    groups={}
+    for r in rows:
+        if r["series"].endswith(("_REAL_GDP","_CPI")):
+            groups.setdefault(r["series"],{})[r["period"]]=r
+    result=[]
+    for code,group in sorted(groups.items()):
+        latest=max(group);x=group[latest]
+        freq="Q" if "Q" in latest else "M"
+        period=pd.Period(latest,freq=freq)
+        age=(as_of.date()-period.end_time.date()).days
+        def change(lag):
+            prior=group.get(str(period-lag))
+            if not prior or prior["value"]<=0 or x["value"]<=0 or prior["units"]!=x["units"]:return None
+            return round(100*(x["value"]/prior["value"]-1),4)
+        result.append({"currency":x["currency"],"series":code,"period":latest,
+            "frequency":freq,"yoy_pct":change(4 if freq=="Q" else 12),
+            "qoq_pct":change(1) if freq=="Q" and code.endswith("_REAL_GDP") else None,
+            "status":"STALE" if age>(180 if freq=="Q" else 75) else "RECEIVED",
+            "age_days":age,"source":x["source"],"sha256":x["sha256"]})
+    return result
+
 def parse_fred(raw,as_of,code):
     import io
     ccy,sid,label,units,freq=FRED_SERIES[code]
@@ -102,7 +140,7 @@ def parse_fred(raw,as_of,code):
         p=pd.Period(pd.Timestamp(r[date_col]),freq=freq)
         if p.end_time.date()>=as_of.date() or pd.isna(r[sid]) or str(r[sid])==".":continue
         v=float(r[sid])
-        if not np.isfinite(v) or (v<0 and not code.endswith("_10Y_MONTHLY")) or (code.endswith("_10Y_MONTHLY") and not -5<=v<=30) or ("UNEMPLOYMENT" in code and v>100) or str(p) in seen:raise ValueError("Invalid FRED observation")
+        if not np.isfinite(v) or (v<0 and not code.endswith("_10Y_MONTHLY")) or (code.endswith("_10Y_MONTHLY") and not -5<=v<=30) or (code.endswith(("_REAL_GDP","_CPI")) and v<=0) or ("UNEMPLOYMENT" in code and v>100) or str(p) in seen:raise ValueError("Invalid FRED observation")
         seen.add(str(p))
         rows.append({"currency":ccy,"series":code,"indicator":label,"period":str(p),"units":units,
                      "value":v,"source":FRED_URL+"?id="+sid,"retrieved_utc":as_of.isoformat(),
