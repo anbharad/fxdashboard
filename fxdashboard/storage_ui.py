@@ -3,6 +3,7 @@ import hmac
 import json
 import streamlit as st
 from fxdashboard.storage import Store,KINDS
+from fxdashboard.storage_tls import diagnostic
 from fxdashboard.archive import candidates
 from fxdashboard import performance as P
 import pandas as pd
@@ -11,8 +12,8 @@ def render(secret_section):
     st.header("Research archive")
     st.caption("Optional PostgreSQL persistence. TLS server verification required. No credentials in Git. Scheduled writes require explicit repository configuration.")
     try:
-        cfg=secret_section("storage");dsn=cfg.get("dsn","");password=cfg.get("review_password","")
-    except Exception:dsn=password=""
+        cfg=secret_section("storage");dsn=cfg.get("dsn","");password=cfg.get("review_password","");ca=cfg.get("ssl_certificate","")
+    except Exception:dsn=password=ca=""
     if not dsn or not password:
         st.info("Archive disabled. Configure [storage] dsn and review_password in Streamlit Secrets after provisioning PostgreSQL. SQLite is for development tests only.")
         return
@@ -27,15 +28,18 @@ def render(secret_section):
         return
     if st.button("Initialize / verify database"):
         try:
-            db=Store.postgres(dsn)
-            try:db.init()
+            db=Store.postgres(dsn,ca)
+        except Exception as exc:st.error("Connection stage: "+diagnostic(exc))
+        else:
+            try:
+                db.init()
+                st.success("Database schema verified.")
+            except Exception as exc:st.error("Schema stage: "+diagnostic(exc))
             finally:db.close()
-            st.success("Database schema verified.")
-        except Exception:st.error("Database connection or schema initialization failed. Check TLS trust and configuration; no DSN displayed.")
     with st.expander("Automated intelligence reports"):
         if st.button("List scheduled reports"):
             try:
-                db=Store.postgres(dsn)
+                db=Store.postgres(dsn,ca)
                 try:st.session_state.scheduled_rows=db.scheduled_list()
                 finally:db.close()
             except Exception:st.error("Scheduled report query failed.")
@@ -45,7 +49,7 @@ def render(secret_section):
             slot_id=st.selectbox("Report slot",[r["slot_id"] for r in scheduled_rows])
             if st.button("Open scheduled report"):
                 try:
-                    db=Store.postgres(dsn)
+                    db=Store.postgres(dsn,ca)
                     try:st.session_state.scheduled_payload=db.scheduled_read(slot_id)
                     finally:db.close()
                 except Exception:st.error("Report read failed.")
@@ -58,7 +62,7 @@ def render(secret_section):
         st.caption("Prospective ECB reference-rate observations; not executable returns or trade authorization.")
         if st.button("Load forward journal"):
             try:
-                db=Store.postgres(dsn)
+                db=Store.postgres(dsn,ca)
                 try:
                     preds=db.prediction_list(50)
                     st.session_state.forward_rows=[{"prediction_id":p["prediction_id"],"report":p["report_id"],
@@ -74,7 +78,7 @@ def render(secret_section):
         st.caption("Separate model, session and horizon cohorts; no trading P&L or significance claims.")
         if st.button("Evaluate forward models"):
             try:
-                db=Store.postgres(dsn)
+                db=Store.postgres(dsn,ca)
                 try:st.session_state.performance_snapshot=P.load(db)
                 finally:db.close()
             except Exception:
@@ -92,7 +96,7 @@ def render(secret_section):
     kind=st.selectbox("Archive category",sorted(KINDS))
     if st.button("List archived snapshots"):
         try:
-            db=Store.postgres(dsn)
+            db=Store.postgres(dsn,ca)
             try:rows=db.list(kind)
             finally:db.close()
             st.session_state.archive_rows=rows
@@ -104,7 +108,7 @@ def render(secret_section):
         ident=st.selectbox("Snapshot ID",[r["id"] for r in rows])
         if st.button("Read snapshot"):
             try:
-                db=Store.postgres(dsn)
+                db=Store.postgres(dsn,ca)
                 try:payload=db.read(ident)
                 finally:db.close()
                 if payload is None:raise ValueError("Missing snapshot")
@@ -127,7 +131,7 @@ def render(secret_section):
     consent=st.checkbox("I confirm these observations may be retained privately for research")
     if st.button("Archive selected snapshots",disabled=not selected or not consent):
         try:
-            db=Store.postgres(dsn)
+            db=Store.postgres(dsn,ca)
             try:
                 for k in selected:
                     v=available[k]

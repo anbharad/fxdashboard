@@ -22,7 +22,7 @@ def main():
         if not dry:
             dsn=os.environ.get("FX_STORAGE_DSN")
             if not dsn:raise ValueError("Private database configuration required")
-            db=Store.postgres(dsn);db.init()
+            db=Store.postgres(dsn,os.environ.get("FX_STORAGE_CA_CERT"));db.init()
         for slot in slots:
             existing=db.scheduled_read(slot["id"]) if db else None
             if existing:
