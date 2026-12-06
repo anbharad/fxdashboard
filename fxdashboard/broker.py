@@ -34,11 +34,11 @@ SAFE_CODES = {
 }
 # Capital.com error codes are short dotted identifiers (e.g. error.invalid.details). Codes in this strict shape carry
 # no user data and are shown even if not listed above; anything else stays hidden.
-_CODE_RE = re.compile(r"^error(\.[a-z0-9]+(?:[-_][a-z0-9]+)*){1,6}$")
+_CODE_RE = re.compile(r"^error\.[A-Za-z0-9][A-Za-z0-9._\-]{0,73}$")
 
 
 def _displayable_code(candidate):
-    return isinstance(candidate, str) and len(candidate) <= 64 and bool(_CODE_RE.fullmatch(candidate))
+    return isinstance(candidate, str) and len(candidate) <= 80 and bool(_CODE_RE.fullmatch(candidate))
 
 def safe_broker_error(exc):
     if isinstance(exc,BrokerConfigurationError):
