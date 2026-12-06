@@ -46,7 +46,7 @@ def test_public_mode_smoke(monkeypatch):
     def snapshot(*a,**k): return NOW,levels,{},None,None,audit
     monkeypatch.setattr(P,"public_snapshot",snapshot)
     app=AppTest.from_file(Path(__file__).resolve().parents[1]/"dashboard.py",default_timeout=45).run()
-    app.sidebar.radio[0].set_value("Official daily reference rates (ECB + macro)").run()
+    next(r for r in app.sidebar.radio if r.label=="Data source").set_value("Official daily reference rates (ECB + macro)").run()
     app.sidebar.button[0].click().run()
     assert not app.exception
     assert any("Official ECB reference rates" in x.value for x in app.info)
