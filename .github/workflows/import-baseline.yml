@@ -1,0 +1,72 @@
+name: Import pinned FX Signal baseline
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-baseline.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: fx-dashboard-import
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.repository == 'anbharad/fxdashboard'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch and verify source snapshot (read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -f app.py
+          git clone --no-checkout https://github.com/anbharad/fxsignal.git "$RUNNER_TEMP/fx-source"
+          git -C "$RUNNER_TEMP/fx-source" checkout --detach 2bd34e7706636c6d02390efa7dcecf84b041357c
+          test "$(git -C "$RUNNER_TEMP/fx-source" rev-parse HEAD)" = 2bd34e7706636c6d02390efa7dcecf84b041357c
+          git -C "$RUNNER_TEMP/fx-source" archive HEAD > "$RUNNER_TEMP/fx-source.tar"
+          mkdir "$RUNNER_TEMP/fx-snapshot"
+          tar -xf "$RUNNER_TEMP/fx-source.tar" -C "$RUNNER_TEMP/fx-snapshot"
+          test "$(git -C "$RUNNER_TEMP/fx-source" ls-files | wc -l)" -eq 127
+          if find "$RUNNER_TEMP/fx-snapshot" -type f \( -name secrets.toml -o -name .env -o -name account.json -o -name '*.pem' -o -name '*.key' \) | grep -q .; then
+            echo "Potential sensitive file; import blocked."
+            exit 1
+          fi
+          if grep -rIlE -- '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|sk-(proj-)?[A-Za-z0-9_-]{40,}|AKIA[A-Z0-9]{16}' "$RUNNER_TEMP/fx-snapshot" | grep -q .; then
+            echo "Potential credential; import blocked."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/fx-snapshot/docs/legacy-workflows"
+          mv "$RUNNER_TEMP/fx-snapshot"/.github/workflows/* "$RUNNER_TEMP/fx-snapshot/docs/legacy-workflows/"
+          rmdir "$RUNNER_TEMP/fx-snapshot/.github/workflows" "$RUNNER_TEMP/fx-snapshot/.github"
+          cp -a "$RUNNER_TEMP/fx-snapshot/." .
+          diff -qr "$RUNNER_TEMP/fx-snapshot" . | grep -v '^Only in \.' || true
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          src=Path(__import__('os').environ['RUNNER_TEMP'])/'fx-snapshot'
+          files=sorted(p.relative_to(src) for p in src.rglob('*') if p.is_file())
+          assert len(files)==127
+          rows=[]
+          for p in files:
+              a=(src/p).read_bytes()
+              assert Path(p).read_bytes()==a, p
+              rows.append(f'{hashlib.sha256(a).hexdigest()}  {p}')
+          Path('IMPORT_MANIFEST.sha256').write_text('\n'.join(rows)+'\n')
+          PY
+          cat > IMPORT_BASELINE.md <<'EOF'
+          # FX Dashboard — independent baseline
+          
+          Source: anbharad/fxsignal, commit 2bd34e7706636c6d02390efa7dcecf84b041357c.
+          All 127 tracked files imported and byte-checked; nine legacy workflows relocated to docs/legacy-workflows, inactive.
+          New history; source history remains in the source repository.
+          No source writes. No shared deployment configuration or credentials imported.
+          Research / PAPER mode only. No live order execution.
+          The baseline has not yet been regression-tested in this repository.
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git commit -m "Import pinned fxsignal baseline into independent FX Dashboard"
+          git push origin HEAD:main
