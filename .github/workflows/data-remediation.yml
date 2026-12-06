@@ -1,0 +1,28 @@
+name: Data remediation live smoke
+on:
+  push:
+    branches: ['feature/data-remediation']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: |
+          python - <<'PY'
+          from fxdashboard import economic_data as E, news as N
+          rows,audit=E.collect()
+          print("Economic source statuses:", [(a["series"],a["status"]) for a in audit])
+          print("CHF quarterly observations:",len([r for r in rows if r["series"]=="CHF_UNEMPLOYMENT"]))
+          news,audit=N.collect()
+          print("News source statuses:",[(a["publisher"],a["status"]) for a in audit])
+          print("RBA observations:",len([r for r in news if r["publisher"]=="RBA"]))
+          assert rows and news
+          PY
