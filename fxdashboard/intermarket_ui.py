@@ -1,4 +1,5 @@
 """Descriptive cross-asset research workspace."""
+from datetime import datetime, timezone
 import pandas as pd
 import streamlit as st
 from fxdashboard import intermarket as M
@@ -9,6 +10,7 @@ def render():
     if st.button("Refresh intermarket observations"):
         with st.spinner("Reading public market series and ECB rates"):
             st.session_state.intermarket_snapshot=M.collect()
+            st.session_state.intermarket_collected_utc=datetime.now(timezone.utc).isoformat()
     series,fx,audit=st.session_state.get("intermarket_snapshot",({},pd.DataFrame(),[]))
     st.dataframe(audit,hide_index=True,width="stretch")
     if not series:

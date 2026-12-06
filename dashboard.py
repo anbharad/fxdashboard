@@ -9,6 +9,7 @@ from fxsignal import intelligence as I
 from fxsignal.inputs import load_events
 from fxdashboard import __version__
 from fxdashboard import report as R
+from fxdashboard.archive import currency_bundle
 from fxdashboard import central_bank as CB
 from fxdashboard.cb_ui import render as render_cb
 from fxdashboard.events_ui import render as render_events
@@ -267,6 +268,11 @@ with tabs[2]:
 with tabs[3]:
     st.subheader("Daily v10-style intelligence report")
     md=R.markdown_report(t,pairs,now,price_as_of,source,model,audit,events,tech,price_label=price_label)
+    if public and not demo and not stale_snapshot:
+        st.session_state.public_archive_bundle=currency_bundle(now,source,model,weights,t.attrs["effective_weights"],t.attrs["omitted"],price_as_of,t,pairs,audit,md)
+    else:
+        st.session_state.pop("public_archive_bundle",None)
+
     st.markdown(md)
     stamp=now.tz_convert("Europe/Berlin").strftime("%Y%m%d_%H%M")
     st.download_button("Download daily report (.md)",md,file_name=f"fx_daily_{stamp}.md",mime="text/markdown")

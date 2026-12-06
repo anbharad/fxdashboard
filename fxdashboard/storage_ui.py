@@ -1,26 +1,31 @@
-"""Optional password-gated database access; no public write access."""
+"""Explicit password-gated archive access. No automatic writes or secrets in payloads."""
 import hmac
 import json
 import streamlit as st
 from fxdashboard.storage import Store,KINDS
+from fxdashboard.archive import candidates
+
 def render(secret_section):
     st.header("Research archive")
-    st.caption("Optional PostgreSQL persistence. No credentials in Git, no automatic writes.")
+    st.caption("Optional PostgreSQL persistence. TLS server verification required. No credentials in Git, no automatic writes.")
     try:
         cfg=secret_section("storage");dsn=cfg.get("dsn","");password=cfg.get("review_password","")
     except Exception:dsn=password=""
     if not dsn or not password:
-        st.info("Archive is disabled. Configure [storage] dsn and review_password in Streamlit Secrets after provisioning PostgreSQL. Local SQLite is for development tests only.")
+        st.info("Archive disabled. Configure [storage] dsn and review_password in Streamlit Secrets after provisioning PostgreSQL. SQLite is for development tests only.")
         return
     token=st.text_input("Archive access password",type="password",key="archive_password")
-    if not hmac.compare_digest(str(token),str(password)):return
+    if not hmac.compare_digest(str(token).encode(),str(password).encode()):
+        st.session_state.pop("archive_rows",None)
+        st.session_state.pop("archive_download",None)
+        return
     if st.button("Initialize / verify database"):
         try:
             db=Store.postgres(dsn)
             try:db.init()
             finally:db.close()
             st.success("Database schema verified.")
-        except Exception:st.error("Database connection or schema initialization failed. Check configuration; no DSN displayed.")
+        except Exception:st.error("Database connection or schema initialization failed. Check TLS trust and configuration; no DSN displayed.")
     kind=st.selectbox("Archive category",sorted(KINDS))
     if st.button("List archived snapshots"):
         try:
@@ -39,17 +44,32 @@ def render(secret_section):
                 db=Store.postgres(dsn)
                 try:payload=db.read(ident)
                 finally:db.close()
-                st.download_button("Download verified snapshot",json.dumps(payload,indent=2),"research_snapshot.json","application/json")
-            except Exception:st.error("Archive read or integrity check failed.")
-    # Only public observations collected in the current session, not broker credentials or account data.
-    rows,audit=st.session_state.get("economic_series",([],[]))
-    if rows and st.button("Archive collected economic observations"):
+                if payload is None:raise ValueError("Missing snapshot")
+                st.session_state.archive_download=(ident,json.dumps(payload,indent=2))
+            except Exception:
+                st.session_state.pop("archive_download",None);st.error("Archive read or integrity check failed.")
+        download=st.session_state.get("archive_download")
+        if download and download[0]==ident:
+            st.download_button("Download verified snapshot",download[1],"research_snapshot.json","application/json")
+    st.subheader("Archive current research observations")
+    try:available=candidates(st.session_state)
+    except Exception:
+        st.error("Could not prepare archive payloads; no writes performed.")
+        return
+    if not available:
+        st.info("Collect observations in the other workspaces first. Currency snapshots and reports require the public ECB mode.")
+        return
+    st.dataframe([{"category":k,"asof_utc":v["asof_utc"]} for k,v in available.items()],hide_index=True,width="stretch")
+    selected=st.multiselect("Categories to archive",sorted(available))
+    consent=st.checkbox("I confirm these observations may be retained privately for research")
+    if st.button("Archive selected snapshots",disabled=not selected or not consent):
         try:
             db=Store.postgres(dsn)
             try:
-                asof=max(r["retrieved_utc"] for r in rows)
-                ident,inserted=db.put("macro_observations",asof,{"rows":rows,"audit":audit})
+                for k in selected:
+                    v=available[k]
+                    ident,inserted=db.put(k,v["asof_utc"],v["payload"])
+                    st.write(k+": "+("Archived" if inserted else "Already archived"))
             finally:db.close()
-            st.success("Archived." if inserted else "Already archived (duplicate prevented).")
-        except Exception:st.error("Archive write failed.")
-    st.caption("Initial write path: public economic observations. Other snapshot types are reserved for later integration. No automatic scheduled writer yet.")
+        except Exception:st.error("Archive write failed. Earlier categories may already have been committed; retry is idempotent.")
+    st.caption("Public-reference currency snapshots only; no broker account data or credentials. Archived approvals are evidence, not reusable authorizations. Keep database private. No scheduled writer yet.")

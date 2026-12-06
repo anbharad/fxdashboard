@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import pandas as pd
 import streamlit as st
 from fxdashboard import economic_calendar as E, release_surprises as S
@@ -9,6 +10,7 @@ def render():
         if st.button("Refresh official policy calendar"):
             with st.spinner("Reading official calendars"):
                 st.session_state.calendar_snapshot=E.collect()
+                st.session_state.calendar_collected_utc=datetime.now(timezone.utc).isoformat()
         rows,audit=st.session_state.get("calendar_snapshot",([],[]))
         if rows:st.dataframe(rows,hide_index=True,width="stretch")
         else:st.info("No calendar snapshot collected. Empty is not evidence that no meetings are scheduled.")
