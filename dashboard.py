@@ -9,6 +9,8 @@ from fxsignal import intelligence as I
 from fxsignal.inputs import load_events
 from fxdashboard import __version__
 from fxdashboard import report as R
+from fxdashboard import central_bank as CB
+from fxdashboard.cb_ui import render as render_cb
 from fxdashboard.providers import demo_snapshot, live_snapshot
 from fxdashboard.public_market import public_snapshot
 from fxdashboard.broker import safe_broker_error, validate_credentials, BrokerConfigurationError, demo_auth_probe, env_label
@@ -26,6 +28,10 @@ def secret_section(name):
 
 
 st.warning(R.NOTICE)
+workspace=st.sidebar.radio("Workspace",["Currency dashboard","Central bank intelligence"],key="workspace")
+if workspace=="Central bank intelligence":
+    render_cb(ROOT/"data",secret_section)
+    st.stop()
 with st.sidebar:
     st.header("Data & scoring")
     mode=st.radio("Data source",["Synthetic demonstration","Official daily reference rates (ECB + macro)","Current market data (Capital.com)"])
@@ -34,6 +40,7 @@ with st.sidebar:
     if model.startswith("Custom"):
         weights={k:st.slider(k,0,100,round(v*100)) for k,v in weights.items()}
     omit=st.checkbox("Explicitly omit PMI if missing for all currencies",value=False)
+    reviewed_cb=st.checkbox("Use reviewed CB assessments (this session)",value=False,help="Only approvals made before the market/macro snapshot; refresh after review. No change to frozen inputs.")
     st.caption("Weights are analytical preferences, not validated forecasts.")
     if mode.startswith("Official"):
         if st.button("Fetch / refresh ECB and macro data",type="primary"):
@@ -116,6 +123,9 @@ else:
     source="SYNTHETIC — not current data" if demo else "Capital.com H1 + macro sources (see audit)"
     if demo: st.info("SYNTHETIC DEMONSTRATION. Values and dates are examples only.")
     else: st.info("Market observations are from the Capital.com price feed; no account or order endpoints are used.")
+if reviewed_cb and not demo:
+    cur,audit=CB.apply_approved(cur,audit,st.session_state.get("cb_approvals",{}),now)
+    st.caption("Reviewed central bank overlay enabled. Only eligible approvals predating this snapshot are used; see source audit.")
 last=levels.index[-1] if len(levels) else None
 price=R.observed_strength(levels)
 if public:
@@ -194,12 +204,12 @@ with tabs[1]:
     for c in I.CCY:
         x=cur.get(c)
         if x is None: continue
-        mac.append({"Currency":c,"Decision (manual)":x.cb_decision or "Unavailable","Hold bias (manual)":x.cb_hold_bias if x.cb_decision=="hold" else np.nan,
+        mac.append({"Currency":c,"Decision (see audit)":x.cb_decision or "Unavailable","Hold bias (see audit)":x.cb_hold_bias if x.cb_decision=="hold" else np.nan,
                     "2Y change 20d (bp)":value(x.y2_change_20d_bp),"CPI YoY (%)":value(x.cpi_latest),
                     "Prior CPI YoY (%)":value(x.cpi_prior),"PMI":value(x.pmi),"COT percentile":value(x.cot_pct)})
     mac=pd.DataFrame(mac).set_index("Currency") if mac else pd.DataFrame()
     st.dataframe(mac,width="stretch")
-    st.caption("Central bank decisions, hold bias and PMI rely on the inherited manually maintained inputs. They are not independently verified AI forecasts.")
+    st.caption("Central bank inputs remain manual unless the reviewed overlay is enabled and eligible. PMI remains manual. See source audit for provenance.")
     if "2Y change 20d (bp)" in mac:
         st.subheader("Relative yield momentum")
         ym=mac["2Y change 20d (bp)"].reindex(I.CCY)
