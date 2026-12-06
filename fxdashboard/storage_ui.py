@@ -43,7 +43,7 @@ def render(secret_section):
             except Exception:st.error("Archive read or integrity check failed.")
     # Only public observations collected in the current session, not broker credentials or account data.
     rows,audit=st.session_state.get("economic_series",([],[]))
-    if rows and st.button("Archive collected US economic observations"):
+    if rows and st.button("Archive collected economic observations"):
         try:
             db=Store.postgres(dsn)
             try:
@@ -52,4 +52,4 @@ def render(secret_section):
             finally:db.close()
             st.success("Archived." if inserted else "Already archived (duplicate prevented).")
         except Exception:st.error("Archive write failed.")
-    st.caption("Initial write path: public US economic observations. Other snapshot types are reserved for later integration. No automatic scheduled writer yet.")
+    st.caption("Initial write path: public economic observations. Other snapshot types are reserved for later integration. No automatic scheduled writer yet.")
