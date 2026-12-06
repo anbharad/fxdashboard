@@ -1,0 +1,9 @@
+# Hosted setup and acceptance runbook
+Do not put secrets in commits, screenshots or chat. Use a private managed PostgreSQL instance; check free-tier terms, region, retention, backups and egress before creating. No provider or paid subscription is provisioned by this release.
+1. Create a database and restricted application login. Use provider's TLS hostname and CA chain, verify-full (system trust where supported, otherwise provider CA file). Do not use sslmode=disable or require as a hosted workaround.
+2. Streamlit Secrets: [storage] dsn = "<private connection URI>" and review_password = "<unique strong password>". Keep app private or use suitable access controls. Shared archive password is not SSO.
+3. In Research archive, initialize/verify schema; verify error handling and archive reads. Test least privilege and backup/restore separately.
+4. GitHub repository Settings -> Secrets and variables -> Actions: secret FX_STORAGE_DSN, variable FX_REPORTS_ENABLED=true only after successful hosted verification. Manual workflow dispatch is dry-run and never stores reports.
+5. Verify the next actual morning and US premarket workflows. Check report target, acquisition and completion times, source degradation, duplicate protection, three journal models and actual durable recording time. GitHub cron can be delayed; premarket completion is not guaranteed. A missed window is not backfilled.
+6. Verify Streamlit main release and archived records. Review source usage terms and access/privacy before enabling persistence. Restore drill and retention policy required. Keep real-money execution disabled.
+Acceptance: isolated CI tests do not establish hosted TLS, backup or production scheduling. Actual forward outcomes require subsequent reference dates. No predictive edge or trading profitability implied.

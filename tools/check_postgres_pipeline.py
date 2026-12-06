@@ -1,0 +1,70 @@
+"""Isolated CI-only PostgreSQL acceptance fixture. Never point at a hosted database."""
+import sys,os
+from pathlib import Path
+from datetime import datetime,timezone,timedelta
+from zoneinfo import ZoneInfo
+from hashlib import sha256
+import pandas as pd
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import psycopg
+from fxdashboard.storage import Store,canonical
+from fxdashboard import forward as F,performance as P
+from fxsignal.intelligence import CCY
+
+def main():
+    if os.environ.get("FX_ISOLATED_CI")!="true":raise RuntimeError("Isolated CI fixture only")
+    # Explicit local-only connection; TLS is tested independently in hosted acceptance.
+    conn=psycopg.connect(host="127.0.0.1",port=5432,dbname="fx_ci",user="fx_ci",password="fx_ci",sslmode="disable")
+    db=Store(conn,True)
+    try:
+        db.init();db.init()
+        now=datetime.now(timezone.utc)
+        stamp=(now-timedelta(days=40)).isoformat()
+        d=(now-timedelta(days=41)).date().isoformat()
+        report={"report_id":d+":eu_morning","slot":{"slot":"eu_morning","local_date":d},
+                "completed_utc":stamp,"currency":{"snapshot_utc":stamp,"price_date":d,
+                "scores":[{"currency":c,"CB":i/10,"2Y":i/10,"INF":i/10,"GRO":i/10,"PRICE":i/10,"RSK":i/10,"POS":i/10}
+                          for i,c in enumerate(CCY)]}}
+        assert db.scheduled_put(report["report_id"],report)
+        assert not db.scheduled_put(report["report_id"],report)
+        assert db.scheduled_read(report["report_id"])==report
+        preds=F.predictions(report);assert len(preds)==3
+        for p in preds:
+            assert db.prediction_put(p)
+            assert not db.prediction_put(p)
+        actual=db.prediction_list()
+        assert len(actual)==3
+        assert all(datetime.fromisoformat(p["recorded_utc"])>=now for p in actual)
+        # Test fixture only: age synthetic predictions in isolated database to simulate matured intervals.
+        # This is deliberately unavailable in production application code.
+        recorded=(now-timedelta(days=39)).isoformat()
+        for p in actual:
+            p["recorded_utc"]=recorded
+            body=canonical(p)
+            with db.transaction():
+                with db.conn.cursor() as c:
+                    c.execute("UPDATE fx_forward_predictions SET recorded_utc=%s, content_sha256=%s,payload=%s WHERE prediction_id=%s",
+                              (recorded,sha256(body.encode()).hexdigest(),body,p["prediction_id"]))
+        cutoff=pd.Timestamp(datetime.fromisoformat(recorded).astimezone(ZoneInfo("Europe/Berlin")).date())
+        idx=pd.bdate_range(cutoff+pd.Timedelta(days=1),periods=24)
+        levels=pd.DataFrame({c:[i*j/10000 for j in range(len(idx))] for i,c in enumerate(CCY)},index=idx)
+        for p in db.prediction_list():
+            rows=F.outcomes(p,levels,now.isoformat())
+            assert len(rows)==3
+            for o in rows:
+                assert db.outcome_put(o)
+                assert not db.outcome_put(o)
+            assert len(db.outcome_list(p["prediction_id"]))==3
+        result=P.load(db)
+        assert result["prediction_count"]==3 and len(result["rows"])==9
+        assert all(r["matured"]==1 and abs(r["mean_rank_ic"]-1)<1e-10 and r["status"]=="INSUFFICIENT_SAMPLE" for r in result["rows"])
+        # Tampering must be detected.
+        with db.transaction():
+            with db.conn.cursor() as c:
+                c.execute("UPDATE fx_forward_predictions SET payload='{}' WHERE prediction_id=%s",(actual[0]["prediction_id"],))
+        try:db.prediction_list()
+        except ValueError:pass
+        else:raise AssertionError("Tampered payload not detected")
+        print("Isolated PostgreSQL pipeline PASS: report, 3 models, 9 outcomes, 9 metrics, duplicate prevention, tamper detection")
+    finally:db.close()
+if __name__=="__main__":main()
