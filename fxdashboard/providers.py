@@ -36,7 +36,9 @@ def live_snapshot(credentials, data_dir: Path, bls_key=None):
     price_audit=[]
     for c,(p,_) in I.USD_PAIRS.items():
         try:
-            frames[p]=cl.candles(p,"H1",as_of-pd.Timedelta(days=110),as_of)
+            h=cl.candles(p,"H1",as_of-pd.Timedelta(days=110),as_of)
+            # Never include the in-progress hour, even if macro fetching later crosses an hour boundary.
+            frames[p]=h.loc[h.index+pd.Timedelta(hours=1)<=as_of] if len(h) else h
             price_audit.append({"ccy":c,"factor":"H1","status":"RECEIVED" if len(frames[p]) else "MISSING","source":"Capital.com demo"})
         except Exception as exc:
             price_audit.append({"ccy":c,"factor":"H1","status":"SOURCE_ERROR","source":"Capital.com demo","note":type(exc).__name__})
