@@ -13,10 +13,15 @@ def test_fallback_is_explicit(monkeypatch):
     def get(url,params=None):
         if url.startswith(E.BLS_URL):raise ValueError("fixture")
         sid=params["id"]
-        return ("observation_date,"+sid+"\n2026-07-01,4.0\n").encode()
+        # Completed recent month/quarter, independent of CI execution date.
+        from datetime import timedelta
+        day=(datetime.now(timezone.utc).date().replace(day=1)-timedelta(days=1)).replace(day=1)
+        return ("observation_date,"+sid+"\n"+day.isoformat()+",4.0\n").encode()
     monkeypatch.setattr(E,"get",get)
     rows,audit=E.collect()
-    assert len(rows)==9
+    assert len(rows)==15
+    assert {r["series"] for r in rows}==set(E.FRED_SERIES)|{"US_REAL_GDP"}
+    assert len(audit)==15
     assert next(a for a in audit if a["series"]=="US_CPI")["status"]=="RECEIVED_FALLBACK"
     assert next(a for a in audit if a["series"]=="JPY_UNEMPLOYMENT")["status"]=="RECEIVED"
 def test_invalid_unemployment():
