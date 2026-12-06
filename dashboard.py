@@ -91,7 +91,7 @@ with tabs[0]:
         fig=px.bar(observed.rename("Relative log return (%)").reset_index(),x="index",y="Relative log return (%)",
                    color="Relative log return (%)",color_continuous_scale="RdYlGn",color_continuous_midpoint=0)
         fig.update_layout(xaxis_title="",coloraxis_showscale=False,height=320,margin=dict(l=20,r=20,t=20,b=20))
-        st.plotly_chart(fig,use_container_width=True)
+        st.plotly_chart(fig,width="stretch")
     else: st.info("No synchronized recent price observations.")
     if len(levels)>horizon:
         hist=levels.diff(horizon)
@@ -100,18 +100,18 @@ with tabs[0]:
         st.caption("Historical chart: common completed sessions, not imputed across missing pairs.")
     st.subheader("Currency intelligence — descriptive scores")
     show=t[["Fundamental","Market","Sentiment","Combined","Coverage","status","missing","Divergence"]].sort_values("Combined",ascending=False)
-    st.dataframe(show.style.format({k:"{:+.2f}" for k in ["Fundamental","Market","Sentiment","Combined"]}|{"Coverage":"{:.0%}"},na_rep="N/A"),use_container_width=True)
+    st.dataframe(show.style.format({k:"{:+.2f}" for k in ["Fundamental","Market","Sentiment","Combined"]}|{"Coverage":"{:.0%}"},na_rep="N/A"),width="stretch")
     st.caption("Pillars are independent equal-factor aggregates. The composite uses selected weights. Missing active inputs block composites.")
-    st.dataframe(price[["RS1d","RS5d","RS20d"]].mul(100).style.format("{:+.2f}%",na_rep="N/A"),use_container_width=True)
+    st.dataframe(price[["RS1d","RS5d","RS20d"]].mul(100).style.format("{:+.2f}%",na_rep="N/A"),width="stretch")
     st.subheader("Pair divergence matrix")
     pm=I.pair_matrix(t.Combined)
-    st.dataframe(pm.style.background_gradient(cmap="RdYlGn",vmin=-4,vmax=4,axis=None).format("{:+.2f}",na_rep="N/A"),use_container_width=True)
+    st.dataframe(pm.style.background_gradient(cmap="RdYlGn",vmin=-4,vmax=4,axis=None).format("{:+.2f}",na_rep="N/A"),width="stretch")
     st.caption("Base currency in rows, quote currency in columns. A difference is not a forecast or an order.")
-    st.dataframe(pairs,use_container_width=True,hide_index=True)
+    st.dataframe(pairs,width="stretch",hide_index=True)
     st.subheader("Selected versus effective weights")
     wt=pd.DataFrame({"requested":weights,"effective":t.attrs["effective_weights"]}).fillna(0)
     if wt.requested.sum(): wt.requested/=wt.requested.sum()
-    st.dataframe(wt.style.format("{:.1%}"),use_container_width=True)
+    st.dataframe(wt.style.format("{:.1%}"),width="stretch")
     if t.attrs["omitted"]: st.warning("Explicitly omitted: "+", ".join(t.attrs["omitted"]))
 with tabs[1]:
     st.subheader("Monetary policy and macroeconomic inputs")
@@ -125,15 +125,15 @@ with tabs[1]:
                     "2Y change 20d (bp)":value(x.y2_change_20d_bp),"CPI YoY (%)":value(x.cpi_latest),
                     "Prior CPI YoY (%)":value(x.cpi_prior),"PMI":value(x.pmi),"COT percentile":value(x.cot_pct)})
     mac=pd.DataFrame(mac).set_index("Currency") if mac else pd.DataFrame()
-    st.dataframe(mac,use_container_width=True)
+    st.dataframe(mac,width="stretch")
     st.caption("Central bank decisions, hold bias and PMI rely on the inherited manually maintained inputs. They are not independently verified AI forecasts.")
     if "2Y change 20d (bp)" in mac:
         st.subheader("Relative yield momentum")
         ym=mac["2Y change 20d (bp)"].reindex(I.CCY)
-        st.dataframe(I.pair_matrix(ym).style.format("{:+.1f}",na_rep="N/A"),use_container_width=True)
+        st.dataframe(I.pair_matrix(ym).style.format("{:+.1f}",na_rep="N/A"),width="stretch")
         st.caption("Difference in 20-day changes, not the level of the interest-rate spread.")
     st.subheader("Factor score detail")
-    st.dataframe(t[list(R.FACTORS)].style.format("{:+.1f}",na_rep="N/A"),use_container_width=True)
+    st.dataframe(t[list(R.FACTORS)].style.format("{:+.1f}",na_rep="N/A"),width="stretch")
     st.subheader("Positioning and risk sentiment")
     st.write(f"VIX: {vc if vc is not None else 'Unavailable'} · 5-day change: {vchg if vchg is not None else 'Unavailable'}")
     if "COT percentile" in mac and mac["COT percentile"].notna().any():
@@ -141,11 +141,11 @@ with tabs[1]:
     st.caption("COT is a weekly positioning measure, not live order flow.")
     st.subheader("Economic calendar — next seven days (Berlin)")
     if events.empty: st.info("No events available in the manual calendar. This does not establish that no events are scheduled.")
-    else: st.dataframe(events,hide_index=True,use_container_width=True)
+    else: st.dataframe(events,hide_index=True,width="stretch")
     st.caption("Actual-versus-consensus surprise data and automated calendar are not connected in this release.")
 with tabs[2]:
     st.subheader("D1 / H4 market structure")
-    st.dataframe(tech,use_container_width=True,hide_index=True)
+    st.dataframe(tech,width="stretch",hide_index=True)
     st.caption("EMA20/EMA50 trend context from completed NY-aligned bars; no entry or target recommendation.")
     if frames:
         p=st.selectbox("Observed pair",list(frames))
@@ -155,7 +155,7 @@ with tabs[2]:
     st.subheader("Currency correlation")
     if len(levels)>21:
         corr=levels.diff().sub(levels.diff().mean(axis=1),axis=0).tail(60).corr()
-        st.dataframe(corr.style.background_gradient(cmap="RdBu",vmin=-1,vmax=1,axis=None).format("{:+.2f}",na_rep="N/A"),use_container_width=True)
+        st.dataframe(corr.style.background_gradient(cmap="RdBu",vmin=-1,vmax=1,axis=None).format("{:+.2f}",na_rep="N/A"),width="stretch")
         st.caption("Correlation of demeaned log returns across the latest 60 common sessions; not a position-sizing model.")
     else: st.info("Insufficient common sessions.")
     st.error("Capital protection: no real-money trade authorization. No broker orders or portfolio changes are available in this app.")
@@ -170,8 +170,8 @@ with tabs[3]:
 with tabs[4]:
     st.subheader("Research record — frozen")
     result=json.loads((ROOT/"reports/v10r/v10r_result.json").read_text())
-    ic=pd.DataFrame({m:{h:v["dev_mean"] for h,v in hs.items()} for m,hs in result["ic"].items()}).T
-    st.dataframe(ic.style.format("{:+.3f}"),use_container_width=True)
+    ic=pd.DataFrame({m:{h:hs[h]["dev_mean"] for h in ("4h","1d","5d","20d") if isinstance(hs.get(h),dict)} for m,hs in result["ic"].items() if m.startswith("M")}).T
+    st.dataframe(ic.style.format("{:+.3f}"),width="stretch")
     st.caption("Historical information coefficients, 2013–2020. The new completed-session display calculation is not the frozen tested v10-R feature.")
     with st.expander("Consolidated historical research report"):
         st.markdown((ROOT/"reports/FINAL_forex_research_report.md").read_text())
@@ -180,11 +180,11 @@ with tabs[4]:
     if journal.exists():
         j=json.loads(journal.read_text())
         st.write({k:j.get(k) for k in ["frozen_id","records","first_record","updated_utc"]})
-        st.dataframe(pd.DataFrame([{"model":m,"horizon":h,**v} for m,hs in j.get("models",{}).items() for h,v in hs.items()]),use_container_width=True)
+        st.dataframe(pd.DataFrame([{"model":m,"horizon":h,**v} for m,hs in j.get("models",{}).items() for h,v in hs.items()]),width="stretch")
     else: st.info("No independently recorded forward journal yet. The copied scheduled workflow remains inactive. Downloaded reports are not a validated prediction log.")
     st.subheader("Source health and provenance")
     cols=["ccy","factor","status","value","obs","released","source","note","fetched","sha256"]
-    st.dataframe(audit.reindex(columns=cols),hide_index=True,use_container_width=True)
+    st.dataframe(audit.reindex(columns=cols),hide_index=True,width="stretch")
     st.caption("No missing value is silently filled with zero. Audit URLs and credentials are not displayed.")
     st.subheader("Governance")
     st.write("Original source: anbharad/fxsignal @ 2bd34e7. Frozen engines retained. No strategy optimisation, no access to the protected 2024–2026 holdout, no scheduled production jobs.")
