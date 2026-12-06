@@ -87,3 +87,8 @@ def test_no_code_reports_shape_only():
     assert "secret detail" not in msg and "mr@x.com" not in msg
     msg=safe_broker_error(response(401,''))
     assert "non-JSON response" in msg and "0 bytes" in msg
+
+
+def test_camelcase_capital_codes_are_shown():
+    for code in ("error.invalid.apiKey","error.security.API-key.invalid","error.null.accountId"):
+        assert code in safe_broker_error(response(401,'{"errorCode":"%s"}'%code))
