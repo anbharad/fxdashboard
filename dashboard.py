@@ -17,6 +17,14 @@ ROOT=Path(__file__).resolve().parent
 st.set_page_config(page_title="FX Dashboard | Currency Intelligence",layout="wide",page_icon="📊")
 st.title("FX Dashboard")
 st.caption(f"Currency Intelligence · {__version__} · Europe/Berlin · Research only")
+def secret_section(name):
+    """Case-insensitive lookup of a top-level Secrets section, e.g. [bls] / [BLS] / [bLS]."""
+    for k in st.secrets.keys():
+        if k.lower()==name.lower():
+            return st.secrets[k]
+    raise KeyError(name)
+
+
 st.warning(R.NOTICE)
 with st.sidebar:
     st.header("Data & scoring")
@@ -31,7 +39,7 @@ with st.sidebar:
         if st.button("Fetch / refresh ECB and macro data",type="primary"):
             st.session_state.pop("public_snapshot",None)
             try:
-                try: key=st.secrets["bls"]["key"]
+                try: key=secret_section("bls")["key"]
                 except Exception: key=None
                 with st.spinner("Fetching official daily rates and macro observations"):
                     st.session_state.public_snapshot=public_snapshot(ROOT/"data",key)
@@ -76,7 +84,7 @@ with st.sidebar:
             st.session_state.pop("fx_snapshot",None)
             try:
                 c=selected_credentials()
-                try: key=st.secrets["bls"]["key"]
+                try: key=secret_section("bls")["key"]
                 except Exception: key=None
                 with st.spinner("Fetching market and macro observations"):
                     st.session_state.fx_snapshot=live_snapshot(c,ROOT/"data",key)

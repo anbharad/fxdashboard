@@ -72,3 +72,10 @@ def test_probe_key_failure_stops_before_session(monkeypatch):
     monkeypatch.setattr(capital,"CapitalClient",Client)
     rows=demo_auth_probe(dict(api_key="key",identifier="email",password="pw"),encrypted=False,check_session=True)
     assert len(rows)==1 and rows[0]["status"]=="FAIL"
+
+
+def test_capital_shaped_unknown_code_is_shown_but_other_strings_hidden():
+    msg=safe_broker_error(response(401,'{"errorCode":"error.invalid.session.token"}'))
+    assert "HTTP 401" in msg and "error.invalid.session.token" in msg
+    for bad in ("error.invalid details","error.x@y.com","error."+"a"*80,"Error.Invalid","mypassword123"):
+        assert bad not in safe_broker_error(response(401,'{"errorCode":"%s"}'%bad))

@@ -1,5 +1,6 @@
 """Safe broker diagnostics. Never display raw response bodies, headers or secrets."""
 from __future__ import annotations
+import re
 import requests
 
 class BrokerConfigurationError(ValueError):
@@ -27,7 +28,17 @@ SAFE_CODES = {
     "error.security.api.key.invalid": "Check the demo API key and its validity.",
     "error.security.invalid-details": "Check the login identifier and custom API-key password.",
     "error.too.many.requests": "Rate limit reached; avoid repeated login attempts.",
+    "error.null.api.key": "The API key header was empty. Check api_key in Secrets.",
+    "error.null.identifier": "The identifier was empty. Use your Capital.com login email.",
+    "error.null.password": "The password was empty. Use the custom API-key password.",
 }
+# Capital.com error codes are short dotted identifiers (e.g. error.invalid.details). Codes in this strict shape carry
+# no user data and are shown even if not listed above; anything else stays hidden.
+_CODE_RE = re.compile(r"^error(\.[a-z0-9]+(?:[-_][a-z0-9]+)*){1,6}$")
+
+
+def _displayable_code(candidate):
+    return isinstance(candidate, str) and len(candidate) <= 64 and bool(_CODE_RE.fullmatch(candidate))
 
 def safe_broker_error(exc):
     if isinstance(exc,BrokerConfigurationError):
@@ -37,7 +48,7 @@ def safe_broker_error(exc):
         code=None
         try:
             candidate=exc.response.json().get("errorCode")
-            if isinstance(candidate,str) and candidate in SAFE_CODES:
+            if isinstance(candidate,str) and (candidate in SAFE_CODES or _displayable_code(candidate)):
                 code=candidate
         except (ValueError,AttributeError):
             pass
