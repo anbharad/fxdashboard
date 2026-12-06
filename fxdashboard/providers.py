@@ -7,6 +7,7 @@ from fxsignal import intelligence as I
 from fxsignal.connectors.capital import CapitalClient
 from fxsignal.macro import CurrencyInputs, Obs
 from fxsignal import macrodata
+from fxdashboard.broker import validate_credentials, safe_broker_error
 
 def demo_snapshot():
     as_of=pd.Timestamp("2026-02-10 15:00",tz="Europe/Berlin").tz_convert("UTC")
@@ -30,6 +31,7 @@ def demo_snapshot():
 def live_snapshot(credentials, data_dir: Path, bls_key=None):
     """Explicit fetch only. No account endpoints or live-account authentication."""
     as_of=pd.Timestamp.now(tz="UTC").floor("min")
+    validate_credentials(credentials)
     cl=CapitalClient(credentials["api_key"],credentials["identifier"],credentials["password"],demo=True)
     cl.login(encrypted=bool(credentials.get("encrypted",False)))
     frames={}
@@ -41,7 +43,7 @@ def live_snapshot(credentials, data_dir: Path, bls_key=None):
             frames[p]=h.loc[h.index+pd.Timedelta(hours=1)<=as_of] if len(h) else h
             price_audit.append({"ccy":c,"factor":"H1","status":"RECEIVED" if len(frames[p]) else "MISSING","source":"Capital.com demo"})
         except Exception as exc:
-            price_audit.append({"ccy":c,"factor":"H1","status":"SOURCE_ERROR","source":"Capital.com demo","note":type(exc).__name__})
+            price_audit.append({"ccy":c,"factor":"H1","status":"SOURCE_ERROR","source":"Capital.com demo","note":safe_broker_error(exc)})
     macrodata.BLS_KEY=bls_key
     try:
         mb=macrodata.build(pd.Timestamp.now(tz="UTC"),data_dir)
