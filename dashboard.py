@@ -1,0 +1,190 @@
+"""Independent Streamlit entry point: streamlit run dashboard.py."""
+from pathlib import Path
+import json
+import numpy as np
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+from fxsignal import intelligence as I
+from fxsignal.inputs import load_events
+from fxdashboard import __version__
+from fxdashboard import report as R
+from fxdashboard.providers import demo_snapshot, live_snapshot
+
+ROOT=Path(__file__).resolve().parent
+st.set_page_config(page_title="FX Dashboard | Currency Intelligence",layout="wide",page_icon="📊")
+st.title("FX Dashboard")
+st.caption(f"Currency Intelligence · {__version__} · Europe/Berlin · Research only")
+st.warning(R.NOTICE)
+with st.sidebar:
+    st.header("Data & scoring")
+    mode=st.radio("Data source",["Synthetic demonstration","Current market data (Capital.com demo)"])
+    model=st.selectbox("Model",list(I.MODELS)+["Custom (display only)"])
+    weights=I.MODELS.get(model,I.MODELS[next(iter(I.MODELS))]).copy()
+    if model.startswith("Custom"):
+        weights={k:st.slider(k,0,100,round(v*100)) for k,v in weights.items()}
+    omit=st.checkbox("Explicitly omit PMI if missing for all currencies",value=False)
+    st.caption("Weights are analytical preferences, not validated forecasts.")
+    if mode.startswith("Current"):
+        if st.button("Fetch / refresh market and macro data",type="primary"):
+            st.session_state.pop("fx_snapshot",None)
+            try:
+                c=dict(st.secrets["capital"])
+                c=c.get("com",c)
+                if c.get("demo",True) is not True:
+                    raise ValueError("Only demo credentials supported")
+                try: key=st.secrets["bls"]["key"]
+                except Exception: key=None
+                with st.spinner("Fetching market and macro observations"):
+                    st.session_state.fx_snapshot=live_snapshot(c,ROOT/"data",key)
+            except Exception as e:
+                st.error(f"Fetch failed ({type(e).__name__}). Check separate demo credentials and source availability.")
+        if "fx_snapshot" not in st.session_state:
+            st.info("Configure the new app's own demo secrets, then select Fetch.")
+            st.stop()
+        snap=st.session_state.fx_snapshot
+    else:
+        snap=demo_snapshot()
+now,frames,cur,vc,vchg,audit=snap
+demo=mode.startswith("Synthetic")
+source="SYNTHETIC — not current data" if demo else "Capital.com demo H1 + macro sources (see audit)"
+if demo: st.info("SYNTHETIC DEMONSTRATION. Values and dates are examples only.")
+else: st.info("Market observations are from the demo data feed; no account or order endpoints are used.")
+levels=R.daily_levels(frames,now)
+last=levels.index[-1] if len(levels) else None
+price=R.observed_strength(levels)
+if last is None or now-last>pd.Timedelta(hours=96):
+    price.loc[:,:]=np.nan
+    st.warning("No sufficiently recent common completed price session (96-hour maximum). Price scores blocked.")
+stale_snapshot=not demo and pd.Timestamp.now(tz="UTC")-now>pd.Timedelta(hours=3)
+if stale_snapshot:
+    st.warning("Snapshot is more than 3 hours old. Refresh for current observations. Historical snapshot remains visible.")
+st.caption(f"Snapshot: {now.tz_convert('Europe/Berlin'):%Y-%m-%d %H:%M %Z} · last common completed NY session: {last if last is not None else 'Unavailable'}")
+try: t=R.score_context(cur,vc,vchg,price,weights,omit_growth=omit)
+except ValueError as e:
+    st.error(str(e));st.stop()
+pairs=R.rank_pairs(t.Combined)
+tech=R.technical(frames,now)
+events=[]
+if not demo:
+    try:
+        for e in load_events(ROOT/"data"/"events.csv"):
+            if now<=e.time_utc<=now+pd.Timedelta(days=7):
+                events.append({"currency":e.currency,"kind":e.kind,"Berlin time":e.time_utc.tz_convert("Europe/Berlin").isoformat()})
+    except Exception: st.warning("Manual event calendar could not be read.")
+events=pd.DataFrame(events)
+ok=t.Combined.dropna().sort_values(ascending=False)
+distinct=len(ok)>=2 and ok.iloc[0]>ok.iloc[-1]
+a,b,c,d=st.columns(4)
+a.metric("Highest composite",ok.index[0] if distinct else "N/A",f"{ok.iloc[0]:+.2f}" if distinct else None)
+b.metric("Lowest composite",ok.index[-1] if distinct else "N/A",f"{ok.iloc[-1]:+.2f}" if distinct else None)
+c.metric("Eligible currencies",f"{len(ok)}/6")
+d.metric("Risk regime",t.attrs.get("regime") or "Unavailable")
+if not distinct:
+    st.info("No distinct strongest/weakest composite ranking is available.")
+tabs=st.tabs(["Overview","Macro & sentiment","Technical & risk","Daily report","Research & health"])
+with tabs[0]:
+    st.subheader("Relative market strength")
+    horizon=st.radio("Completed session horizon",[1,5,20],index=1,horizontal=True)
+    observed=price[f"RS{horizon}d"].dropna().sort_values(ascending=False)*100
+    if not observed.empty:
+        fig=px.bar(observed.rename("Relative log return (%)").reset_index(),x="index",y="Relative log return (%)",
+                   color="Relative log return (%)",color_continuous_scale="RdYlGn",color_continuous_midpoint=0)
+        fig.update_layout(xaxis_title="",coloraxis_showscale=False,height=320,margin=dict(l=20,r=20,t=20,b=20))
+        st.plotly_chart(fig,width="stretch")
+    else: st.info("No synchronized recent price observations.")
+    if len(levels)>horizon:
+        hist=levels.diff(horizon)
+        hist=hist.sub(hist.mean(axis=1),axis=0)*100
+        st.line_chart(hist.tail(60),y_label="Relative log return (%)")
+        st.caption("Historical chart: common completed sessions, not imputed across missing pairs.")
+    st.subheader("Currency intelligence — descriptive scores")
+    show=t[["Fundamental","Market","Sentiment","Combined","Coverage","status","missing","Divergence"]].sort_values("Combined",ascending=False)
+    st.dataframe(show.style.format({k:"{:+.2f}" for k in ["Fundamental","Market","Sentiment","Combined"]}|{"Coverage":"{:.0%}"},na_rep="N/A"),width="stretch")
+    st.caption("Pillars are independent equal-factor aggregates. The composite uses selected weights. Missing active inputs block composites.")
+    st.dataframe(price[["RS1d","RS5d","RS20d"]].mul(100).style.format("{:+.2f}%",na_rep="N/A"),width="stretch")
+    st.subheader("Pair divergence matrix")
+    pm=I.pair_matrix(t.Combined)
+    st.dataframe(pm.style.background_gradient(cmap="RdYlGn",vmin=-4,vmax=4,axis=None).format("{:+.2f}",na_rep="N/A"),width="stretch")
+    st.caption("Base currency in rows, quote currency in columns. A difference is not a forecast or an order.")
+    st.dataframe(pairs,width="stretch",hide_index=True)
+    st.subheader("Selected versus effective weights")
+    wt=pd.DataFrame({"requested":weights,"effective":t.attrs["effective_weights"]}).fillna(0)
+    if wt.requested.sum(): wt.requested/=wt.requested.sum()
+    st.dataframe(wt.style.format("{:.1%}"),width="stretch")
+    if t.attrs["omitted"]: st.warning("Explicitly omitted: "+", ".join(t.attrs["omitted"]))
+with tabs[1]:
+    st.subheader("Monetary policy and macroeconomic inputs")
+    def value(x):
+        return x.value if x is not None and x.usable else np.nan
+    mac=[]
+    for c in I.CCY:
+        x=cur.get(c)
+        if x is None: continue
+        mac.append({"Currency":c,"Decision (manual)":x.cb_decision or "Unavailable","Hold bias (manual)":x.cb_hold_bias if x.cb_decision=="hold" else np.nan,
+                    "2Y change 20d (bp)":value(x.y2_change_20d_bp),"CPI YoY (%)":value(x.cpi_latest),
+                    "Prior CPI YoY (%)":value(x.cpi_prior),"PMI":value(x.pmi),"COT percentile":value(x.cot_pct)})
+    mac=pd.DataFrame(mac).set_index("Currency") if mac else pd.DataFrame()
+    st.dataframe(mac,width="stretch")
+    st.caption("Central bank decisions, hold bias and PMI rely on the inherited manually maintained inputs. They are not independently verified AI forecasts.")
+    if "2Y change 20d (bp)" in mac:
+        st.subheader("Relative yield momentum")
+        ym=mac["2Y change 20d (bp)"].reindex(I.CCY)
+        st.dataframe(I.pair_matrix(ym).style.format("{:+.1f}",na_rep="N/A"),width="stretch")
+        st.caption("Difference in 20-day changes, not the level of the interest-rate spread.")
+    st.subheader("Factor score detail")
+    st.dataframe(t[list(R.FACTORS)].style.format("{:+.1f}",na_rep="N/A"),width="stretch")
+    st.subheader("Positioning and risk sentiment")
+    st.write(f"VIX: {vc if vc is not None else 'Unavailable'} · 5-day change: {vchg if vchg is not None else 'Unavailable'}")
+    if "COT percentile" in mac and mac["COT percentile"].notna().any():
+        st.bar_chart(mac["COT percentile"],y_label="Positioning percentile")
+    st.caption("COT is a weekly positioning measure, not live order flow.")
+    st.subheader("Economic calendar — next seven days (Berlin)")
+    if events.empty: st.info("No events available in the manual calendar. This does not establish that no events are scheduled.")
+    else: st.dataframe(events,hide_index=True,width="stretch")
+    st.caption("Actual-versus-consensus surprise data and automated calendar are not connected in this release.")
+with tabs[2]:
+    st.subheader("D1 / H4 market structure")
+    st.dataframe(tech,width="stretch",hide_index=True)
+    st.caption("EMA20/EMA50 trend context from completed NY-aligned bars; no entry or target recommendation.")
+    if frames:
+        p=st.selectbox("Observed pair",list(frames))
+        h=R.closed_hourly(frames,now).get(p)
+        if h is not None and not h.empty:
+            st.line_chart(h["close"].tail(240),y_label=p+" hourly close")
+    st.subheader("Currency correlation")
+    if len(levels)>21:
+        corr=levels.diff().sub(levels.diff().mean(axis=1),axis=0).tail(60).corr()
+        st.dataframe(corr.style.background_gradient(cmap="RdBu",vmin=-1,vmax=1,axis=None).format("{:+.2f}",na_rep="N/A"),width="stretch")
+        st.caption("Correlation of demeaned log returns across the latest 60 common sessions; not a position-sizing model.")
+    else: st.info("Insufficient common sessions.")
+    st.error("Capital protection: no real-money trade authorization. No broker orders or portfolio changes are available in this app.")
+with tabs[3]:
+    st.subheader("Daily v10-style intelligence report")
+    md=R.markdown_report(t,pairs,now,last,source,model,audit,events,tech)
+    st.markdown(md)
+    stamp=now.tz_convert("Europe/Berlin").strftime("%Y%m%d_%H%M")
+    st.download_button("Download daily report (.md)",md,file_name=f"fx_daily_{stamp}.md",mime="text/markdown")
+    st.download_button("Download factor and ranking snapshot (.csv)",t.rename_axis("currency").reset_index().to_csv(index=False),
+                       file_name=f"fx_snapshot_{stamp}.csv",mime="text/csv")
+with tabs[4]:
+    st.subheader("Research record — frozen")
+    result=json.loads((ROOT/"reports/v10r/v10r_result.json").read_text())
+    ic=pd.DataFrame({m:{h:hs[h]["dev_mean"] for h in ("4h","1d","5d","20d") if isinstance(hs.get(h),dict)} for m,hs in result["ic"].items() if m.startswith("M")}).T
+    st.dataframe(ic.style.format("{:+.3f}"),width="stretch")
+    st.caption("Historical information coefficients, 2013–2020. The new completed-session display calculation is not the frozen tested v10-R feature.")
+    with st.expander("Consolidated historical research report"):
+        st.markdown((ROOT/"reports/FINAL_forex_research_report.md").read_text())
+    st.subheader("Prediction journal")
+    journal=ROOT/"data/journal/v10r_summary.json"
+    if journal.exists():
+        j=json.loads(journal.read_text())
+        st.write({k:j.get(k) for k in ["frozen_id","records","first_record","updated_utc"]})
+        st.dataframe(pd.DataFrame([{"model":m,"horizon":h,**v} for m,hs in j.get("models",{}).items() for h,v in hs.items()]),width="stretch")
+    else: st.info("No independently recorded forward journal yet. The copied scheduled workflow remains inactive. Downloaded reports are not a validated prediction log.")
+    st.subheader("Source health and provenance")
+    cols=["ccy","factor","status","value","obs","released","source","note","fetched","sha256"]
+    st.dataframe(audit.reindex(columns=cols),hide_index=True,width="stretch")
+    st.caption("No missing value is silently filled with zero. Audit URLs and credentials are not displayed.")
+    st.subheader("Governance")
+    st.write("Original source: anbharad/fxsignal @ 2bd34e7. Frozen engines retained. No strategy optimisation, no access to the protected 2024–2026 holdout, no scheduled production jobs.")
