@@ -1,0 +1,27 @@
+name: Twice-daily FX intelligence
+on:
+  schedule:
+    - cron: '0 5,6,13,14 * * 1-5'
+  workflow_dispatch:
+  push:
+    branches: ['feature/scheduled-reports']
+permissions:
+  contents: read
+concurrency:
+  group: fx-intelligence-reports
+  cancel-in-progress: false
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      FX_DRY_RUN: ${{ github.event_name != 'schedule' }}
+      FX_REPORTS_ENABLED: ${{ vars.FX_REPORTS_ENABLED }}
+      FX_STORAGE_DSN: ${{ secrets.FX_STORAGE_DSN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python tools/run_scheduled_report.py
