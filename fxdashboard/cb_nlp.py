@@ -10,13 +10,13 @@ UNKNOWN={"direction":"unknown","evidence":""}
 SUBJECT={
 "USD":r"(?:the )?committee",
 "EUR":r"(?:the )?governing council",
-"GBP":r"(?:the )?(?:monetary policy committee|mpc|committee)",
+"GBP":r"(?:the )?(?:monetary policy committee(?: \(mpc\))?|mpc|committee)",
 "JPY":r"(?:the )?(?:policy board|bank of japan|bank)",
 "CHF":r"(?:the )?(?:snb|swiss national bank)",
 "AUD":r"(?:the )?(?:monetary policy board|board|reserve bank board)",
 }
 RATE=r"(?:target range for the federal funds rate|(?:three key )?ecb interest rates|bank rate|(?:snb )?policy rate|cash rate(?: target)?|(?:uncollateralized )?overnight call rate|(?:key |policy |official )?interest rates?)"
-NUMBER=r"\d+(?:\.\d+)?"
+NUMBER=r"\d+(?:\.\d+|[- ]\d+/\d+)?"
 PCT=rf"{NUMBER}\s*(?:%|percent|per cent)"
 PAST_OR_CONDITIONAL=re.compile(r"\b(?:previous meeting|last meeting|previously|had decided|had voted|would have|would prefer|preferred|rather than|instead of|if|unless|hypothetical|expected to|was expected|forecast to|not to|did not|not necessary|no need to)\b",re.I)
 
@@ -35,15 +35,27 @@ def decision(doc):
     verbs["hike"]=r"(?:rais(?:e|es|ed)|increas(?:e|es|ed)|lift(?:s|ed)?)"
     verbs["cut"]=r"(?:lower(?:s|ed)?|reduc(?:e|es|ed)|cut(?:s)?|decreas(?:e|es|ed))"
     found=[]
-    for s in sentences(doc.text):
+    text=doc.text
+    if doc.currency=="GBP":
+        first=re.search(r"the Monetary Policy Committee \(MPC\) voted by a majority of",text,re.I)
+        if first:
+            # The first explicit majority vote is in the current meeting summary.
+            text=text[first.start():].split(". ")[0]+"."
+            # Decimal fractions are not followed by spaces in the official text.
+    for s in sentences(text):
         if PAST_OR_CONDITIONAL.search(s):continue
         for direction,verb in verbs.items():
-            pat=rf"\b{sub}\s+(?:(?:today|at its meeting today|unanimously)\s+)?(?:(?:has\s+)?decided\s+to\s+|voted(?:\s+by\s+\d+\s*(?:[–-]|to)\s*\d+)?\s+to\s+)?{verb}\s+(?:the\s+)?{RATE}\b"
+            pat=rf"\b{sub}\s+(?:(?:today|at its meeting today|unanimously)\s+)?(?:(?:has\s+)?decided\s+to\s+|voted(?:\s+by\s+(?:a majority of\s+)?\d+\s*(?:[–-]|to)\s*\d+)?\s+to\s+)?{verb}\s+(?:(?:the|its)\s+)?{RATE}\b"
             if re.search(pat,s,re.I):
                 found.append((direction,s))
         # BoJ statements commonly express a guideline rather than saying "hold".
         # A guideline alone does not establish a change from the prior rate.
-    if not found or len({x[0] for x in found})!=1:return "unknown","",""
+    if not found or len({x[0] for x in found})!=1:
+        if doc.currency=="JPY":
+            # "Remain at" describes the new guideline, not necessarily a hold.
+            m=re.search(rf"The Bank will encourage the uncollateralized overnight call rate to remain at around ({PCT})",doc.text,re.I)
+            if m:return "unknown","",C.norm(m[1])
+        return "unknown","",""
     kind,s=found[0]
     # Only an explicitly connected post-decision level, not a basis-point change.
     level=re.search(rf"\b(?:at|to|of)\s+(?:around\s+|about\s+)?({NUMBER}\s*(?:%|percent|per cent)?\s*(?:[–-]|to)\s*{PCT}|{PCT})(?!\s*(?:age|points))",s,re.I)

@@ -11,7 +11,7 @@ def doc(c,text,when="2026-10-28"):
 ("EUR","The Governing Council today decided to raise the three key ECB interest rates.","hike",""),
 ("GBP","The MPC voted by 7 to 2 to increase Bank Rate to 4.00%.","hike","4.00%"),
 ("JPY","The Policy Board decided to maintain the uncollateralized overnight call rate at around 1.25 percent.","hold","1.25 percent"),
-("CHF","The SNB is reviewing monetary policy. The SNB decided to lower its policy rate to 0%.","unknown",""),
+("CHF","The SNB is reviewing monetary policy. The SNB decided to lower its policy rate to 0%.","cut","0%"),
 ("AUD","The Board decided to raise the cash rate target to 4.85 per cent.","hike","4.85 per cent"),
 ])
 def test_bank_fixtures(ccy,text,kind,rate):
@@ -42,3 +42,13 @@ def test_comparison_requires_older_same_bank():
     b=replace(a,date="2026-09-01",text="The Board decided to maintain the cash rate target at 4.60 per cent.")
     assert N.comparison(a,b)["decision_before"]=="hold"
     with pytest.raises(ValueError):N.comparison(b,a)
+
+def test_fraction_and_boe_majority():
+    p=N.analyse(doc("USD","The Committee decided to maintain the target range for the federal funds rate at 3-3/4 to 4 percent."))
+    assert p["rate_after"]=="3-3/4 to 4 percent"
+    p=N.analyse(doc("GBP","At its meeting ending on 4 November 2026, the Monetary Policy Committee (MPC) voted by a majority of 8–1 to increase Bank Rate by 0.25 percentage points, to 4%."))
+    assert p["decision"]=="hike" and p["rate_after"]=="4%"
+
+def test_boj_guideline_is_not_proof_of_hold():
+    p=N.analyse(doc("JPY","The Bank will encourage the uncollateralized overnight call rate to remain at around 1.25 percent."))
+    assert p["decision"]=="unknown" and p["rate_after"]=="1.25 percent"
