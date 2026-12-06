@@ -17,6 +17,7 @@ from fxdashboard.news_ui import render as render_news
 from fxdashboard.economy_ui import render as render_economy
 from fxdashboard.storage_ui import render as render_storage
 from fxdashboard.intermarket_ui import render as render_intermarket
+from fxdashboard.supervisor_ui import render as render_supervisor
 from fxdashboard.providers import demo_snapshot, live_snapshot
 from fxdashboard.public_market import public_snapshot
 from fxdashboard.broker import safe_broker_error, validate_credentials, BrokerConfigurationError, demo_auth_probe, env_label
@@ -34,7 +35,7 @@ def secret_section(name):
 
 
 st.warning(R.NOTICE)
-workspace=st.sidebar.radio("Workspace",["Currency dashboard","Central bank intelligence","Economic calendar & releases","Official news intelligence","Economic data intelligence","Research archive","Intermarket intelligence"],key="workspace")
+workspace=st.sidebar.radio("Workspace",["Currency dashboard","Central bank intelligence","Economic calendar & releases","Official news intelligence","Economic data intelligence","Research archive","Intermarket intelligence","Intelligence supervisor"],key="workspace")
 if workspace=="Central bank intelligence":
     render_cb(ROOT/"data",secret_section)
     st.stop()
@@ -52,6 +53,9 @@ if workspace=="Research archive":
     st.stop()
 if workspace=="Intermarket intelligence":
     render_intermarket()
+    st.stop()
+if workspace=="Intelligence supervisor":
+    render_supervisor(ROOT/"data")
     st.stop()
 with st.sidebar:
     st.header("Data & scoring")

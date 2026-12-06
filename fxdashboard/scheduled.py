@@ -10,6 +10,7 @@ from fxdashboard import news as N, intermarket as M, central_bank as CB, cb_nlp 
 from fxdashboard.public_market import public_snapshot
 from fxdashboard.archive import records
 from fxdashboard.storage import canonical
+from fxdashboard import supervisor as SUP
 from dataclasses import asdict
 
 BERLIN=ZoneInfo("Europe/Berlin")
@@ -52,14 +53,7 @@ def collect(data_dir,slot,bls_key=None):
         return rows
     tasks={"currency":lambda:public_snapshot(data_dir,bls_key),"economics":E.collect,
            "calendar":C.collect,"news":N.collect,"intermarket":M.collect,"central_bank":cb_collect}
-    result={}
-    # Limit concurrent source families; each source module already uses bounded workers.
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        futures={k:pool.submit(safe,fn) for k,fn in tasks.items()}
-        for k,f in futures.items():
-            val,err=f.result()
-            if err:errors[k]=err
-            else:result[k]=val
+    result,errors,execution=SUP.execute(tasks,workers=2)
     payload={"application_version":__version__,"report_id":slot["id"],"slot":slot,
              "started_utc":started.isoformat(),"errors":errors,"notice":R.NOTICE,
              "scope":"Public daily reference data; no broker intraday prices, analyst consensus, or automated CB approval."}
@@ -86,8 +80,7 @@ def collect(data_dir,slot,bls_key=None):
     if "central_bank" in result:payload["central_bank"]=result["central_bank"]
     payload["completed_utc"]=datetime.now(timezone.utc).isoformat()
     # JSON serialization is also a validation gate; NaN must never enter durable payload.
-    canonical(payload)
-    return payload
+    return SUP.finalize(payload,execution)
 
 def compare(morning,current):
     """Same model and public-mode score comparison; missing scores remain missing."""
