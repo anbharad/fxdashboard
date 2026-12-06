@@ -1,0 +1,85 @@
+"""Append-only research snapshots. SQLite for local tests; optional PostgreSQL for durable deployment.
+No credentials, account data, or raw provider payloads should be included.
+"""
+from __future__ import annotations
+import json
+import sqlite3
+from datetime import datetime,timezone
+from hashlib import sha256
+from contextlib import contextmanager
+import math
+SCHEMA_VERSION=1
+KINDS={"macro_observations","currency_snapshot","daily_report","cb_evidence","calendar","news_metadata"}
+MAX_PAYLOAD=2_000_000
+
+def canonical(payload):
+    return json.dumps(payload,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False)
+def timestamp(v):
+    t=datetime.fromisoformat(str(v).replace("Z","+00:00"))
+    if t.tzinfo is None:raise ValueError("Timezone-aware timestamp required")
+    return t.astimezone(timezone.utc).isoformat()
+
+class Store:
+    def __init__(self,connection,postgres=False):
+        self.conn=connection;self.postgres=postgres
+    @classmethod
+    def sqlite(cls,path):
+        return cls(sqlite3.connect(path,timeout=10))
+    @classmethod
+    def postgres(cls,dsn):
+        import psycopg
+        # Enforce encrypted transport; do not print connection exceptions or DSN.
+        return cls(psycopg.connect(dsn,sslmode="require",connect_timeout=8),True)
+    def close(self):self.conn.close()
+    def sql(self,s):return s.replace("?","%s") if self.postgres else s
+    @contextmanager
+    def transaction(self):
+        try:
+            yield
+            self.conn.commit()
+        except BaseException:
+            self.conn.rollback()
+            raise
+    def init(self):
+        with self.transaction():
+            c=self.conn.cursor()
+            c.execute("CREATE TABLE IF NOT EXISTS fx_schema (version INTEGER PRIMARY KEY)")
+            c.execute("SELECT version FROM fx_schema")
+            versions=[r[0] for r in c.fetchall()]
+            if versions and versions!=[SCHEMA_VERSION]:raise ValueError("Unsupported database schema version")
+            if not versions:c.execute(self.sql("INSERT INTO fx_schema(version) VALUES (?) ON CONFLICT DO NOTHING"),(SCHEMA_VERSION,))
+            c.execute("""CREATE TABLE IF NOT EXISTS fx_research_snapshots (
+                id TEXT PRIMARY KEY, kind TEXT NOT NULL, asof_utc TEXT NOT NULL,
+                recorded_utc TEXT NOT NULL, schema_version INTEGER NOT NULL,
+                content_sha256 TEXT NOT NULL, payload TEXT NOT NULL)""")
+            c.execute("CREATE INDEX IF NOT EXISTS fx_snapshot_kind_time ON fx_research_snapshots(kind,asof_utc)")
+            c.close()
+    def put(self,kind,asof,payload):
+        if kind not in KINDS:raise ValueError("Unknown snapshot kind")
+        asof=timestamp(asof);now=datetime.now(timezone.utc).isoformat()
+        if asof>now:raise ValueError("Future snapshot")
+        body=canonical(payload)
+        if len(body.encode("utf-8"))>MAX_PAYLOAD:raise ValueError("Snapshot exceeds size limit")
+        digest=sha256(body.encode()).hexdigest()
+        ident=sha256(canonical([SCHEMA_VERSION,kind,asof,digest]).encode()).hexdigest()
+        with self.transaction():
+            c=self.conn.cursor()
+            c.execute(self.sql("INSERT INTO fx_research_snapshots VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING"),
+                      (ident,kind,asof,now,SCHEMA_VERSION,digest,body))
+            inserted=c.rowcount==1;c.close()
+        return ident,inserted
+    def list(self,kind,limit=50):
+        if kind not in KINDS or not 1<=limit<=100:raise ValueError("Invalid query")
+        with self.transaction():
+            c=self.conn.cursor()
+            c.execute(self.sql("SELECT id,kind,asof_utc,recorded_utc,content_sha256 FROM fx_research_snapshots WHERE kind=? ORDER BY asof_utc DESC,id LIMIT ?"),(kind,limit))
+            rows=[dict(zip(("id","kind","asof_utc","recorded_utc","content_sha256"),r)) for r in c.fetchall()]
+            c.close()
+        return rows
+    def read(self,ident):
+        with self.transaction():
+            c=self.conn.cursor();c.execute(self.sql("SELECT content_sha256,payload FROM fx_research_snapshots WHERE id=?"),(ident,))
+            row=c.fetchone();c.close()
+        if row is None:return None
+        if sha256(row[1].encode()).hexdigest()!=row[0]:raise ValueError("Snapshot integrity mismatch")
+        return json.loads(row[1])
