@@ -53,3 +53,26 @@ def safe_broker_error(exc):
     if isinstance(exc,requests.ConnectionError):
         return "Could not connect to the Capital.com demo API."
     return "Capital.com operation failed ("+type(exc).__name__+"). Check the demo credentials and service status."
+
+def demo_auth_probe(credentials, *, encrypted, check_session=False):
+    """Explicit, demo-only probe. Key check alone does not authenticate a session."""
+    from fxsignal.connectors.capital import CapitalClient
+    c=validate_credentials(credentials)
+    client=CapitalClient(c["api_key"],c["identifier"],c["password"],demo=True)
+    rows=[]
+    try:
+        result=client.encryption_key()
+        if not isinstance(result,dict) or not result.get("encryptionKey") or result.get("timeStamp") is None:
+            rows.append({"check":"API key / encryption endpoint","status":"UNEXPECTED RESPONSE","detail":"Expected encryption metadata missing."})
+            return rows
+        rows.append({"check":"API key / encryption endpoint","status":"PASS","detail":"Demo endpoint returned encryption metadata. This does not verify the identifier or password."})
+    except Exception as exc:
+        rows.append({"check":"API key / encryption endpoint","status":"FAIL","detail":safe_broker_error(exc)})
+        return rows
+    if check_session:
+        try:
+            client.login(encrypted=encrypted)
+            rows.append({"check":"Session login ("+("encrypted" if encrypted else "plain")+")","status":"PASS","detail":"Session accepted. Use this authentication method for market data."})
+        except Exception as exc:
+            rows.append({"check":"Session login ("+("encrypted" if encrypted else "plain")+")","status":"FAIL","detail":safe_broker_error(exc)})
+    return rows
