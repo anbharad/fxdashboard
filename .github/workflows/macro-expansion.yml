@@ -1,0 +1,35 @@
+name: International macro live smoke
+on:
+  push:
+    branches: ['feature/macro-expansion']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: |
+          python - <<'PY'
+          from datetime import datetime,timezone
+          from fxdashboard import economic_data as E
+          rows,audit=E.collect()
+          print("Macro sources:",[(a["series"],a["status"]) for a in audit])
+          g=E.growth_rates(rows,datetime.now(timezone.utc))
+          print("Macro growth:",[(r["series"],r["period"],r["status"],r["yoy_pct"] is not None) for r in g])
+          print("Direct official coverage:",[(a["series"],a["status"],a.get("latest_period"),a.get("note")) for a in audit if a["series"] in ("GBP_CPI_YOY","GBP_UNEMPLOYMENT_ONS","EUR_UNEMPLOYMENT_EUROSTAT") or "_OECD" in a["series"]])
+          from fxdashboard import official_economics as O
+          import json
+          try:
+              j=json.loads(E.get(O.EU_UNEMP,O.EU_PARAMS))
+              print("Eurostat dimensions:",[(d,s,list(j["dimension"][d]["category"]["index"])[:8]) for d,s in zip(j["id"],j["size"]) if d!="time"])
+          except Exception as exc:
+              print("Eurostat diagnostic:",type(exc).__name__)
+          assert len(g)>=2
+          PY

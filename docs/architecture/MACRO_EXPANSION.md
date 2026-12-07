@@ -1,0 +1,2 @@
+# International macro expansion
+Quarterly real GDP, monthly CPI/HICP except quarterly Australian CPI. Source-defined levels, never compare raw cross-country levels. Exact previous-year period changes and non-annualized GDP QoQ, missing periods remain null. Latest revised vintages, not release surprises or scoring inputs. Series availability and age to be checked by live smoke. Swiss daily 2Y freshness remains open; no monthly substitution.
