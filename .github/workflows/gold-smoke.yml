@@ -28,7 +28,7 @@ jobs:
               print("Workbook sheets:",wb.sheetnames)
               if "Monthly Prices" in wb.sheetnames:
                   for row in wb["Monthly Prices"].iter_rows(max_row=8,values_only=True):
-                      print("Workbook header diagnostics:",[(i,str(v)[:90]) for i,v in enumerate(row) if i==0 or "gold" in str(v).lower() or "toz" in str(v).lower()])
+                      print("Workbook header diagnostics:",[(i,str(v)[:90]) for i,v in enumerate(row) if i in (0,69) or "gold" in str(v).lower() or "toz" in str(v).lower()])
               wb.close()
           assert r["status"]=="RECEIVED"
           assert r["mom_pct"] is not None and r["yoy_pct"] is not None

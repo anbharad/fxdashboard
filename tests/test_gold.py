@@ -21,3 +21,7 @@ def test_monthly_gold_completed_exact_periods():
 def test_invalid_units_and_duplicates():
     with pytest.raises(ValueError):G.parse(workbook("EUR/kg"),NOW)
     with pytest.raises(ValueError):G.parse(workbook(duplicate=True),NOW)
+
+def test_troy_ounce_unit_variants():
+    for unit in ("(US$/troy ounce)","$/t.oz","($/oz)"):
+        assert G.parse(workbook(unit),NOW)["units"]=="USD/troy oz"

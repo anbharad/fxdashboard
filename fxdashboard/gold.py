@@ -40,8 +40,8 @@ def parse(raw,now):
             date=str(row[0]).strip()
             if not re.fullmatch(r"\d{4}M(?:0[1-9]|1[0-2])",date):
                 if not values and row[header] is not None:
-                    text=str(row[header]).strip().lower().replace(" ","")
-                    if text in ("$/toz","($/toz)","usd/toz","us$/toz"):units=text
+                    text=re.sub(r"\s+","",str(row[header]).strip().lower()).strip("()")
+                    if text in ("$/toz","usd/toz","us$/toz","$/troyounce","us$/troyounce","usd/troyounce","$/troyoz","us$/troyoz","usd/troyoz","$/oz","us$/oz","usd/oz","$/t.oz","$/troyoz.","$/troyounce.","$/troyounce(s)"):units=text
                 continue
             p=pd.Period(date.replace("M","-"),freq="M")
             if p.end_time.date()>=now.date():continue
