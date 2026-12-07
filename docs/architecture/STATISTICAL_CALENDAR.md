@@ -1,0 +1,2 @@
+# Official statistical release calendar
+BLS calendar subscription and BEA official release schedule. US only, timestamped in source Eastern time, UTC and Berlin. No invented times, consensus or impact estimates. Live source acceptance required; other five currency calendars remain unconnected. No automatic archival of new feed until usage review. IMF, Swiss daily 2Y and broker gold remain separate work.
