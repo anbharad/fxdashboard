@@ -1,0 +1,2 @@
+# Broker gold observation
+Manual Capital.com GOLD CFD quote, using existing read-only market allowlist and configured authentication. Validates epic, name, USD currency and finite positive bid/ask. Mid/spread are descriptive. No orders, no background fetch, no archive/export, no scoring, no live spot claim. Actual broker response identity and schema require hosted user verification; fixture tests are not evidence of live connectivity. Existing secrets remain private. Other source gaps remain open.
