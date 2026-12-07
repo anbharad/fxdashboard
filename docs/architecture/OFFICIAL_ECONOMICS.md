@@ -1,0 +1,2 @@
+# Official alternatives — first batch
+ONS annual CPI rate is not an index; use directly. ONS unemployment ages 16+ rolling three months is separate from OECD. Eurostat EA21 ages 15–74 SA is separate from the legacy OECD series. No splicing. Exact year-ago US CPI missing triggers identical-series FRED fallback. Direct-provider errors are explicit. Live verification required. Japan, Switzerland, Australia and Swiss 2Y remain open.

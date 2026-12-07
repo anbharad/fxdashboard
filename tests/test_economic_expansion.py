@@ -24,7 +24,7 @@ def test_fallback_is_explicit(monkeypatch):
             day=first
         return ("observation_date,"+sid+"\n"+day.isoformat()+",4.0\n").encode()
     monkeypatch.setattr(E,"get",get)
-    rows,audit=E.collect()
+    rows,audit=E.collect(include_official=False)
     assert len(rows)==25
     assert {r["series"] for r in rows}==set(E.FRED_SERIES)|{"US_REAL_GDP"}
     assert len(audit)==25

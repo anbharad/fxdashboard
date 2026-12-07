@@ -109,7 +109,7 @@ def growth_rates(rows,as_of):
     """Exact calendar-period comparisons, without filling gaps or mixing index bases."""
     groups={}
     for r in rows:
-        if r["series"].endswith(("_REAL_GDP","_CPI")):
+        if r["series"].endswith(("_REAL_GDP","_CPI","_CPI_YOY")):
             groups.setdefault(r["series"],{})[r["period"]]=r
     result=[]
     for code,group in sorted(groups.items()):
@@ -122,7 +122,7 @@ def growth_rates(rows,as_of):
             if not prior or prior["value"]<=0 or x["value"]<=0 or prior["units"]!=x["units"]:return None
             return round(100*(x["value"]/prior["value"]-1),4)
         result.append({"currency":x["currency"],"series":code,"period":latest,
-            "frequency":freq,"yoy_pct":change(4 if freq=="Q" else 12),
+            "frequency":freq,"yoy_pct":x["value"] if code.endswith("_CPI_YOY") else change(4 if freq=="Q" else 12),
             "qoq_pct":change(1) if freq=="Q" and code.endswith("_REAL_GDP") else None,
             "status":"STALE" if age>(180 if freq=="Q" else 75) else "RECEIVED",
             "age_days":age,"source":x["source"],"sha256":x["sha256"]})
@@ -167,7 +167,7 @@ def yield_differentials(rows,as_of):
             "sources":[x["source"],y["source"]],"source_hashes":[x["sha256"],y["sha256"]]})
     return result
 
-def collect():
+def collect(*,include_official=True):
     def task(code):
         errors=[]
         if code in SERIES:
@@ -176,6 +176,7 @@ def collect():
                 raw=get(BLS_URL+sid)
                 rows=parse_bls(raw,datetime.now(timezone.utc))
                 if not rows or any(r["series"]!=code for r in rows):raise ValueError("Missing or unexpected series")
+                if code=="US_CPI" and growth_rates(rows,datetime.now(timezone.utc))[0]["yoy_pct"] is None:raise ValueError("Missing exact year-ago CPI index")
                 return rows,{"series":code,"status":"RECEIVED","count":len(rows),"provider":"BLS"}
             except Exception as exc:errors.append("BLS: "+type(exc).__name__)
         try:
@@ -193,4 +194,8 @@ def collect():
             errors.append("FRED: "+type(exc).__name__)
             return [],{"series":code,"status":"UNAVAILABLE","note":"; ".join(errors)}
     with ThreadPoolExecutor(max_workers=3) as pool:result=list(pool.map(task,[*FRED_SERIES,"US_REAL_GDP"]))
-    return sorted([r for rows,_ in result for r in rows],key=lambda r:(r["series"],r["period"])),[a for _,a in result]
+    rows=[r for rr,_ in result for r in rr];audit=[a for _,a in result]
+    if include_official:
+        from fxdashboard import official_economics as O
+        extra,checks=O.collect(get);rows.extend(extra);audit.extend(checks)
+    return sorted(rows,key=lambda r:(r["series"],r["period"])),audit
