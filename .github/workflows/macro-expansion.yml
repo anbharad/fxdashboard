@@ -24,5 +24,12 @@ jobs:
           g=E.growth_rates(rows,datetime.now(timezone.utc))
           print("Macro growth:",[(r["series"],r["period"],r["status"],r["yoy_pct"] is not None) for r in g])
           print("Direct official coverage:",[(a["series"],a["status"],a.get("latest_period"),a.get("note")) for a in audit if a["series"] in ("GBP_CPI_YOY","GBP_UNEMPLOYMENT_ONS","EUR_UNEMPLOYMENT_EUROSTAT")])
+          from fxdashboard import official_economics as O
+          import json
+          try:
+              j=json.loads(E.get(O.EU_UNEMP,O.EU_PARAMS))
+              print("Eurostat dimensions:",[(d,s,list(j["dimension"][d]["category"]["index"])[:8]) for d,s in zip(j["id"],j["size"]) if d!="time"])
+          except Exception as exc:
+              print("Eurostat diagnostic:",type(exc).__name__)
           assert len(g)>=2
           PY

@@ -39,7 +39,7 @@ def parse_eurostat(raw,now):
     if set(j["id"])!=set(expected)|{"time"}:raise ValueError("Unexpected Eurostat dimensions")
     for dim,size in zip(j["id"],j["size"]):
         if dim=="time":continue
-        if size!=1 or set(j["dimension"][dim]["category"]["index"])!={expected[dim]}:raise ValueError("Unexpected Eurostat selection")
+        if size!=1 or set(j["dimension"][dim]["category"]["index"])!={expected[dim]}:raise ValueError("Unexpected Eurostat selection: "+dim)
     index=j["dimension"]["time"]["category"]["index"]
     if isinstance(index,list):index={v:i for i,v in enumerate(index)}
     values=j["value"]
@@ -59,6 +59,6 @@ def collect(get):
             result.extend(rows)
         except Exception as exc:
             # Fixed parser messages and HTTP status only; never dump response bodies.
-            note=str(exc) if isinstance(exc,ValueError) and str(exc) in {"Unexpected Eurostat dimensions","Unexpected Eurostat selection","Unexpected ONS series","Empty series","Duplicate period","Invalid official value"} else str(exc) if isinstance(exc,RuntimeError) and str(exc).startswith("HTTP ") and str(exc)[5:].isdigit() else type(exc).__name__
+            note=str(exc) if isinstance(exc,ValueError) and (str(exc).startswith("Unexpected Eurostat selection: ") and str(exc).split(": ")[-1] in EU_PARAMS or str(exc) in {"Unexpected Eurostat dimensions","Unexpected Eurostat selection","Unexpected ONS series","Empty series","Duplicate period","Invalid official value"}) else str(exc) if isinstance(exc,RuntimeError) and str(exc).startswith("HTTP ") and str(exc)[5:].isdigit() else type(exc).__name__
             audit.append({"series":code,"status":"UNAVAILABLE","note":note})
     return result,audit
