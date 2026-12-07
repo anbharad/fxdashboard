@@ -13,3 +13,5 @@ beautifulsoup4>=4.12
 pypdf>=5
 
 psycopg[binary]>=3.2,<4
+
+icalendar>=6,<8

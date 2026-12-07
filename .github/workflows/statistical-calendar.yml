@@ -1,0 +1,30 @@
+name: Official statistical calendar live smoke
+on:
+  push:
+    branches: ['feature/release-calendar-v093']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: |
+          python - <<'PY'
+          from fxdashboard import statistical_calendar as T
+          rows,audit=T.collect()
+          print("Statistical calendar audit:",audit)
+          print("Event count:",len(rows))
+          bls=next(a for a in audit if a.get("publisher")=="BLS")
+          assert bls["status"] in ("RECEIVED","RECEIVED_FALLBACK","UNAVAILABLE")
+          if bls["status"]=="UNAVAILABLE":
+              assert not any("bls.gov" in r["source"] for r in rows)
+              print("BLS coverage gap: explicit unavailable; no fabricated events")
+          assert any(a.get("publisher")=="BEA" and a["status"]=="RECEIVED" for a in audit)
+          PY
