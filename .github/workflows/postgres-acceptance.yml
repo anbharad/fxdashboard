@@ -1,7 +1,7 @@
 name: PostgreSQL pipeline acceptance
 on:
   push:
-    branches: ['feature/production-hardening', 'feature/source-reliability', 'feature/operational-v09', main]
+    branches: ['feature/production-hardening', 'feature/source-reliability', 'feature/operational-v09', 'feature/recovery-acceptance', main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,3 +32,5 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python tools/check_postgres_pipeline.py
+        env:
+          FX_CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

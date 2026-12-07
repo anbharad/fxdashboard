@@ -73,6 +73,9 @@ def main():
         result=P.load(db)
         assert result["prediction_count"]==3 and len(result["rows"])==9
         assert all(r["matured"]==1 and abs(r["mean_rank_ic"]-1)<1e-10 and r["status"]=="INSUFFICIENT_SAMPLE" for r in result["rows"])
+        # Rehearse a real logical backup/restore on the isolated CI server only.
+        from tools.check_postgres_recovery import rehearse
+        rehearse(db)
         # Tampering must be detected.
         with db.transaction():
             with db.conn.cursor() as c:
