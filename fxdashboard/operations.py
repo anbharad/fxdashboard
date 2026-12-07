@@ -9,7 +9,9 @@ def report_health(db,now,days=7):
         deadline=target+timedelta(minutes=30 if slot["slot"]=="us_premarket" else 60)
         status=S.timing_status(slot,report["completed_utc"]) if report else "PENDING" if now<deadline else "MISSING"
         rows.append({"slot":slot["id"],"target_utc":slot["target_utc"],"status":status,
-                     "completed_utc":report["completed_utc"] if report else None})
+                     "completed_utc":report["completed_utc"] if report else None,
+                     "execution_origin":report.get("execution_origin","legacy_unknown") if report else None,
+                     "source_quality":report.get("quality",{}).get("status","UNASSESSED") if report else None})
     return rows
 def integrity_counts(db):
     from fxdashboard.storage import Store
