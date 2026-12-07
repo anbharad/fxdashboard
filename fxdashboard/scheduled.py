@@ -116,3 +116,11 @@ def expected_slots(now,days=7):
             t=datetime.combine(d,time(h),tzinfo=tz)
             if t<=now:out.append({"id":f"{d.isoformat()}:{label}","slot":label,"local_date":d.isoformat(),"target_utc":t.astimezone(timezone.utc).isoformat()})
     return sorted(out,key=lambda r:r["target_utc"],reverse=True)
+
+def report_usable(p):
+    """Minimum core observation gate; degraded macro factors remain explicit."""
+    from fxsignal.intelligence import CCY
+    c=p.get("currency",{})
+    rows=c.get("scores",[])
+    return bool(c.get("price_date") and len(rows)==len(CCY) and
+                {r.get("currency") for r in rows}==set(CCY))

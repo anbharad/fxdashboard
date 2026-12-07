@@ -3,8 +3,13 @@ on:
   schedule:
     - cron: '7,17 5,6,13,14 * * 1-5'
   workflow_dispatch:
+    inputs:
+      recover_current_slot:
+        description: 'Write current eligible slot only (no backfill); default is dry run'
+        type: boolean
+        default: false
   push:
-    branches: ['feature/scheduled-reports', 'feature/operational-v09']
+    branches: ['feature/scheduled-reports', 'feature/operational-v09', 'feature/scheduler-v092']
 permissions:
   contents: read
 concurrency:
@@ -15,10 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
-      FX_DRY_RUN: ${{ github.event_name != 'schedule' }}
+      FX_DRY_RUN: ${{ github.event_name != 'schedule' && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recover_current_slot) }}
+      FX_MANUAL_RECOVERY: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recover_current_slot }}
       FX_REPORTS_ENABLED: ${{ vars.FX_REPORTS_ENABLED }}
-      FX_STORAGE_DSN: ${{ github.event_name == 'schedule' && secrets.FX_STORAGE_DSN || '' }}
-      FX_STORAGE_CA_CERT: ${{ github.event_name == 'schedule' && secrets.FX_STORAGE_CA_CERT || '' }}
+      FX_STORAGE_DSN: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recover_current_slot)) && secrets.FX_STORAGE_DSN || '' }}
+      FX_STORAGE_CA_CERT: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recover_current_slot)) && secrets.FX_STORAGE_CA_CERT || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
