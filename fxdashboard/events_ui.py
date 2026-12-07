@@ -34,5 +34,7 @@ def render():
             with st.spinner("Reading official statistical schedules"):
                 st.session_state.statistical_calendar=T.collect()
         rows,audit=st.session_state.get("statistical_calendar",([],[]))
+        if any(a.get("publisher")=="BLS" and a.get("status")=="UNAVAILABLE" for a in audit):
+            st.warning("BLS release dates unavailable. BEA releases alone do not constitute a complete US calendar.")
         st.dataframe(audit,hide_index=True,width="stretch")
         st.dataframe(rows,hide_index=True,width="stretch")

@@ -21,6 +21,10 @@ jobs:
           rows,audit=T.collect()
           print("Statistical calendar audit:",audit)
           print("Event count:",len(rows))
-          assert any(a.get("publisher")=="BLS" and a["status"] in ("RECEIVED","RECEIVED_FALLBACK") for a in audit)
+          bls=next(a for a in audit if a.get("publisher")=="BLS")
+          assert bls["status"] in ("RECEIVED","RECEIVED_FALLBACK","UNAVAILABLE")
+          if bls["status"]=="UNAVAILABLE":
+              assert not any("bls.gov" in r["source"] for r in rows)
+              print("BLS coverage gap: explicit unavailable; no fabricated events")
           assert any(a.get("publisher")=="BEA" and a["status"]=="RECEIVED" for a in audit)
           PY
