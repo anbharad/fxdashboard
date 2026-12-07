@@ -17,7 +17,22 @@ def main():
     conn=psycopg.connect(host="127.0.0.1",port=5432,dbname="fx_ci",user="fx_ci",password="fx_ci",sslmode="disable")
     db=Store(conn,True)
     try:
-        db.init();db.init()
+        with db.transaction():
+            with db.conn.cursor() as c:
+                c.execute("CREATE ROLE anon NOLOGIN")
+                c.execute("CREATE ROLE authenticated NOLOGIN")
+        db.init()
+        with db.transaction():
+            with db.conn.cursor() as c:
+                c.execute("GRANT SELECT ON fx_scheduled_reports TO anon")
+        db.init()
+        with db.transaction():
+            with db.conn.cursor() as c:
+                c.execute("SELECT has_table_privilege('anon','fx_scheduled_reports','SELECT')")
+                assert c.fetchone()==(False,)
+                c.execute("SELECT relrowsecurity FROM pg_class WHERE oid='fx_scheduled_reports'::regclass")
+                assert c.fetchone()==(True,)
+        print("Isolated archive security PASS: RLS and anonymous grant removal")
         now=datetime.now(timezone.utc)
         stamp=(now-timedelta(days=40)).isoformat()
         d=(now-timedelta(days=41)).date().isoformat()

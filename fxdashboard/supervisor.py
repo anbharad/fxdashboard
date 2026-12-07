@@ -6,7 +6,7 @@ from fxdashboard.storage import canonical
 
 EXPECTED=("currency","economics","calendar","news","intermarket","central_bank")
 GOOD={"RECEIVED","RECEIVED_FALLBACK","FRESH","DELAYED","KNOWN_GAP","REVIEWED_NLP","REVIEWED_AI"}
-BAD={"UNAVAILABLE","SOURCE_ERROR","SCHEMA_CHANGED","INVALID","STALE","MISSING","NOT_CONNECTED","BLOCKED"}
+BAD={"UNAVAILABLE","SOURCE_ERROR","SCHEMA_CHANGED","INVALID","STALE","MISSING","NOT_CONNECTED","BLOCKED","PARTIAL"}
 def execute(tasks,workers=2):
     """Bounded parallel family execution; record actual wall time and exceptions."""
     if not 1<=workers<=3:raise ValueError("Invalid worker count")
@@ -34,7 +34,9 @@ def assess(payload):
             status=str(a.get("status","UNKNOWN")).upper()
             label=str(a.get("series") or a.get("publisher") or a.get("currency") or (str(a.get("ccy",""))+" "+str(a.get("factor","")))).strip()
             if status in BAD:issues.append(label+": "+status)
-            elif status in GOOD or (name=="central_bank" and status=="UNREVIEWED"):good+=1
+            elif status in GOOD:good+=1
+            elif name=="central_bank" and status=="UNREVIEWED":
+                good+=1;issues.append(label+": UNREVIEWED — availability only")
             else:unknown+=1;issues.append(label+": "+status)
         if not audit:issues.append("No source audit")
         if name=="currency":
