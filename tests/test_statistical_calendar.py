@@ -9,3 +9,7 @@ def test_bea_date_and_time():
     raw=b"<table><tr><td>December 23 8:30 AM</td><td>News</td><td>GDP (Third Estimate), 3rd Quarter 2026</td></tr></table>"
     r=T.parse_bea(raw,NOW,2026,T.BEA)
     assert len(r)==1 and r[0]["release_utc"]=="2026-12-23T13:30:00+00:00"
+
+def test_bls_monthly_list():
+    raw=b"<table><tr><td>Thursday, December 10, 2026</td><td>08:30 AM</td><td>Consumer Price Index for November 2026</td></tr></table>"
+    assert T.parse_bls_list(raw,NOW,"fixture")[0]["berlin_time"]=="2026-12-10T14:30:00+01:00"

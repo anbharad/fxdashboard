@@ -49,6 +49,33 @@ def parse_bea(raw,now,year,source,days=120):
     return unique(result)
 def unique(rows):
     return sorted({(r["event"],r["release_utc"]):r for r in rows}.values(),key=lambda r:r["release_utc"])
+def parse_bls_list(raw,now,source,days=120):
+    soup=BeautifulSoup(raw,"html.parser")
+    result=[]
+    for tr in soup.select("tr"):
+        cells=[c.get_text(" ",strip=True) for c in tr.find_all("td")]
+        if len(cells)!=3 or not relevant(cells[2]):continue
+        try:dt=datetime.strptime(cells[0]+" "+cells[1],"%A, %B %d, %Y %I:%M %p").replace(tzinfo=NY)
+        except ValueError:continue
+        if now<=dt<=now+timedelta(days=days):
+            result.append(event(cells[2],dt,source,sha256(raw).hexdigest(),now))
+    return unique(result)
+
+def bls_fallback(now,days):
+    rows=[];audit=[]
+    start=now.astimezone(NY)
+    for offset in range(6):
+        y,m=divmod(start.year*12+start.month-1+offset,12)
+        first=datetime(y,m+1,1,tzinfo=NY)
+        if first>now+timedelta(days=days):break
+        url=f"https://www.bls.gov/schedule/{y}/{m+1:02d}_sched_list.htm"
+        try:
+            r=parse_bls_list(get(url),now,url,days)
+            rows.extend(r)
+            audit.append({"source":url,"status":"RECEIVED" if r else "NO_MATCHING_EVENTS","count":len(r)})
+        except Exception as exc:audit.append({"source":url,"status":"UNAVAILABLE","note":type(exc).__name__})
+    return unique(rows),audit
+
 def collect(now=None,days=120):
     now=now or datetime.now(timezone.utc)
     year=now.astimezone(NY).year
@@ -65,5 +92,9 @@ def collect(now=None,days=120):
             return rows,{"publisher":name,"currency":"USD","status":"RECEIVED","count":len(rows),"source":url}
         except Exception as exc:return [],{"publisher":name,"currency":"USD","status":"UNAVAILABLE","count":0,"source":url,"note":type(exc).__name__}
     with ThreadPoolExecutor(max_workers=3) as pool:out=list(pool.map(task,tasks))
+    if not out[0][0]:
+        fallback,details=bls_fallback(now,days)
+        if fallback:out[0]=(fallback,{"publisher":"BLS","currency":"USD","status":"RECEIVED_FALLBACK","count":len(fallback),"source":BLS,"monthly_sources":details})
+        else:out[0][1]["monthly_sources"]=details
     audit=[a for _,a in out]+[{"currency":c,"status":"NOT_CONNECTED","note":"National statistical calendar not validated"} for c in ("EUR","GBP","JPY","CHF","AUD")]
     return unique([r for rows,_ in out for r in rows]),audit

@@ -21,6 +21,6 @@ jobs:
           rows,audit=T.collect()
           print("Statistical calendar audit:",audit)
           print("Event count:",len(rows))
-          assert any(a.get("publisher")=="BLS" and a["status"]=="RECEIVED" for a in audit)
+          assert any(a.get("publisher")=="BLS" and a["status"] in ("RECEIVED","RECEIVED_FALLBACK") for a in audit)
           assert any(a.get("publisher")=="BEA" and a["status"]=="RECEIVED" for a in audit)
           PY
