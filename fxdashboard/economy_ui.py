@@ -1,7 +1,7 @@
 import pandas as pd
 from datetime import datetime,timezone
 import streamlit as st
-from fxdashboard import economic_data as E
+from fxdashboard import economic_data as E, reliability as Q
 def render():
     st.header("Economic data intelligence")
     st.caption("US employment, unemployment, CPI and real GDP; OECD unemployment series for EUR, GBP, JPY, CHF and AUD via FRED. Monthly OECD 10-year government yields and same-period differentials. Latest retrieved vintages, not first-release or consensus data.")
@@ -13,6 +13,9 @@ def render():
     if not rows:
         st.info("No economic snapshot collected. See source audit for unavailable series; first-release vintage feeds are not integrated.")
         return
+    st.subheader("Preferred economic observations")
+    st.caption("Latest usable observation per currency and indicator, with explicit definition and fallback. Historical alternatives remain available below. No frozen-score changes.")
+    st.dataframe(Q.preferred(rows,datetime.now(timezone.utc)),hide_index=True,width="stretch")
     df=pd.DataFrame(rows)
     currency=st.selectbox("Currency",sorted(df.currency.unique()))
     series=st.selectbox("Indicator",sorted(df[df.currency==currency].series.unique()))

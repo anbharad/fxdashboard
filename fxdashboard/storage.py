@@ -65,6 +65,9 @@ class Store:
                 content_sha256 TEXT NOT NULL, payload TEXT NOT NULL,
                 PRIMARY KEY(prediction_id,horizon),
                 FOREIGN KEY(prediction_id) REFERENCES fx_forward_predictions(prediction_id))""")
+            if self.postgres:
+                from fxdashboard.storage_security import protect
+                protect(c)
             c.close()
     def prediction_put(self,p):
         p=dict(p)

@@ -10,7 +10,7 @@ from fxdashboard import news as N, intermarket as M, central_bank as CB, cb_nlp 
 from fxdashboard.public_market import public_snapshot
 from fxdashboard.archive import records
 from fxdashboard.storage import canonical
-from fxdashboard import supervisor as SUP
+from fxdashboard import supervisor as SUP, reliability as Q
 from dataclasses import asdict
 
 BERLIN=ZoneInfo("Europe/Berlin")
@@ -70,6 +70,7 @@ def collect(data_dir,slot,bls_key=None):
         if k in result:
             rows,audit=result[k]
             if k=="economics":
+                payload["preferred_economic_observations"]=Q.preferred(rows,datetime.now(timezone.utc))
                 payload["macro_growth_rates"]=E.growth_rates(rows,datetime.now(timezone.utc))
                 payload["monthly_yield_differentials"]=E.yield_differentials(rows,datetime.now(timezone.utc))
                 # latest per series, not entire revised historical series.
