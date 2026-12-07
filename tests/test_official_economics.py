@@ -20,3 +20,8 @@ def test_oecd_annual_rate_identity():
     rows=O.parse_oecd("JPY_OECD_CPI_YOY",raw,NOW)
     assert E.growth_rates(rows,NOW)[0]["yoy_pct"]==2.4
     with pytest.raises(ValueError):O.parse_oecd("CHF_OECD_CPI_YOY",raw,NOW)
+
+def test_2018_separate_provenance():
+    raw=b"REF_AREA,FREQ,METHODOLOGY,MEASURE,UNIT_MEASURE,EXPENDITURE,ADJUSTMENT,TRANSFORMATION,TIME_PERIOD,OBS_VALUE\nCHE,M,N,CPI,PA,_T,N,GY,2026-10,0.2\n"
+    r=O.parse_oecd("CHF_OECD2018_CPI_YOY",raw,NOW)[0]
+    assert "COICOP2018" in r["source"] and r["value"]==0.2

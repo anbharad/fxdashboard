@@ -50,6 +50,9 @@ OECD_AREAS={"USD":"USA","JPY":"JPN","CHF":"CHE","AUD":"AUS"}
 OECD_FILTER={"FREQ":"M","METHODOLOGY":"N","MEASURE":"CPI","UNIT_MEASURE":"PA","EXPENDITURE":"_T","ADJUSTMENT":"N","TRANSFORMATION":"GY"}
 for c,area in OECD_AREAS.items():
     SPECS[c+"_OECD_CPI_YOY"]=(c,"OECD national all-items CPI annual rate (COICOP 1999)","percent YoY",OECD_BASE+area+".M.N.CPI.PA._T.N.GY")
+OECD_2018_BASE="https://sdmx.oecd.org/public/rest/data/OECD.SDD.TPS,DSD_PRICES_COICOP2018@DF_PRICES_C2018_ALL,1.0/"
+for c in ("JPY","CHF"):
+    SPECS[c+"_OECD2018_CPI_YOY"]=(c,"OECD national all-items CPI annual rate (COICOP 2018)","percent YoY",OECD_2018_BASE+OECD_AREAS[c]+".M.N.CPI.PA._T.N.GY")
 def parse_oecd(code,raw,now):
     import io
     d=pd.read_csv(io.BytesIO(raw),dtype=str)
@@ -66,12 +69,12 @@ def collect(get):
             if code=="EUR_UNEMPLOYMENT_EUROSTAT":
                 raw=get(url,EU_PARAMS)
                 rows=parse_eurostat(raw,datetime.now(timezone.utc))
-            elif "_OECD_" in code:
+            elif "_OECD" in code:
                 rows=parse_oecd(code,get(url,{"format":"csvfile","lastNObservations":60}),datetime.now(timezone.utc))
             else:rows=parse_ons(code,get(url),datetime.now(timezone.utc))
             if not rows:raise ValueError("Empty series")
             latest=rows[-1]["period"];age=(datetime.now(timezone.utc).date()-pd.Period(latest,freq="M").end_time.date()).days
-            audit.append({"series":code,"status":"STALE" if age>75 else "RECEIVED","count":len(rows),"latest_period":latest,"age_days":age,"provider":"OECD" if "_OECD_" in code else "Eurostat" if code.startswith("EUR") else "ONS"})
+            audit.append({"series":code,"status":"STALE" if age>75 else "RECEIVED","count":len(rows),"latest_period":latest,"age_days":age,"provider":"OECD" if "_OECD" in code else "Eurostat" if code.startswith("EUR") else "ONS"})
             result.extend(rows)
         except Exception as exc:
             # Fixed parser messages and HTTP status only; never dump response bodies.
