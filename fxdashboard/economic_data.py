@@ -169,14 +169,16 @@ def yield_differentials(rows,as_of):
 
 def collect(*,include_official=True):
     def task(code):
-        errors=[]
+        errors=[];partial=[]
         if code in SERIES:
             sid,_,_=SERIES[code]
             try:
                 raw=get(BLS_URL+sid)
                 rows=parse_bls(raw,datetime.now(timezone.utc))
                 if not rows or any(r["series"]!=code for r in rows):raise ValueError("Missing or unexpected series")
-                if code=="US_CPI" and growth_rates(rows,datetime.now(timezone.utc))[0]["yoy_pct"] is None:raise ValueError("Missing exact year-ago CPI index")
+                if code=="US_CPI" and growth_rates(rows,datetime.now(timezone.utc))[0]["yoy_pct"] is None:
+                    partial=rows
+                    raise ValueError("Missing exact year-ago CPI index")
                 return rows,{"series":code,"status":"RECEIVED","count":len(rows),"provider":"BLS"}
             except Exception as exc:errors.append("BLS: "+type(exc).__name__)
         try:
@@ -185,6 +187,7 @@ def collect(*,include_official=True):
             else:
                 raw=get(FRED_URL,{"id":FRED_SERIES[code][1]});rows=parse_fred(raw,datetime.now(timezone.utc),code)
             if not rows:raise ValueError("Empty series")
+            if partial and max(r["period"] for r in rows)<max(r["period"] for r in partial):raise ValueError("Fallback older than primary")
             latest=max(r["period"] for r in rows)
             freq="Q" if "Q" in latest else "M"
             age=(datetime.now(timezone.utc).date()-pd.Period(latest,freq=freq).end_time.date()).days
@@ -192,6 +195,10 @@ def collect(*,include_official=True):
             return rows,{"series":code,"status":status,"count":len(rows),"provider":"FRED","latest_period":latest,"age_days":age,"note":"; ".join(errors)}
         except Exception as exc:
             errors.append("FRED: "+type(exc).__name__)
+            if partial:
+                latest=max(r["period"] for r in partial)
+                age=(datetime.now(timezone.utc).date()-pd.Period(latest,freq="M").end_time.date()).days
+                return partial,{"series":code,"status":"STALE" if age>75 else "PARTIAL","count":len(partial),"provider":"BLS","latest_period":latest,"age_days":age,"note":"CPI index retained; exact year-ago value unavailable; "+"; ".join(errors)}
             return [],{"series":code,"status":"UNAVAILABLE","note":"; ".join(errors)}
     with ThreadPoolExecutor(max_workers=3) as pool:result=list(pool.map(task,[*FRED_SERIES,"US_REAL_GDP"]))
     rows=[r for rr,_ in result for r in rr];audit=[a for _,a in result]

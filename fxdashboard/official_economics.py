@@ -8,6 +8,7 @@ import pandas as pd
 ONS_CPI="https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/d7g7/mm23/data"
 ONS_UNEMP="https://www.ons.gov.uk/employmentandlabourmarket/peoplenotinwork/unemployment/timeseries/mgsx/lms/data"
 EU_UNEMP="https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/une_rt_m"
+EU_PARAMS={"freq":"M","s_adj":"SA","age":"Y15-74","unit":"PC_ACT","sex":"T","geo":"EA21","lastTimePeriod":60,"format":"JSON","lang":"EN"}
 SPECS={
  "GBP_CPI_YOY":("GBP","ONS CPI annual rate","percent YoY",ONS_CPI),
  "GBP_UNEMPLOYMENT_ONS":("GBP","ONS unemployment age 16+, rolling three months, SA","percent, SA",ONS_UNEMP),
@@ -49,12 +50,15 @@ def collect(get):
     for code,(_,_,_,url) in SPECS.items():
         try:
             if code=="EUR_UNEMPLOYMENT_EUROSTAT":
-                raw=get(url,{"freq":"M","s_adj":"SA","age":"Y15-74","unit":"PC_ACT","sex":"T","geo":"EA21","lastTimePeriod":60})
+                raw=get(url,EU_PARAMS)
                 rows=parse_eurostat(raw,datetime.now(timezone.utc))
             else:rows=parse_ons(code,get(url),datetime.now(timezone.utc))
             if not rows:raise ValueError("Empty series")
             latest=rows[-1]["period"];age=(datetime.now(timezone.utc).date()-pd.Period(latest,freq="M").end_time.date()).days
             audit.append({"series":code,"status":"STALE" if age>75 else "RECEIVED","count":len(rows),"latest_period":latest,"age_days":age,"provider":"Eurostat" if code.startswith("EUR") else "ONS"})
             result.extend(rows)
-        except Exception as exc:audit.append({"series":code,"status":"UNAVAILABLE","note":type(exc).__name__})
+        except Exception as exc:
+            # Fixed parser messages and HTTP status only; never dump response bodies.
+            note=str(exc) if isinstance(exc,ValueError) and str(exc) in {"Unexpected Eurostat dimensions","Unexpected Eurostat selection","Unexpected ONS series","Empty series","Duplicate period","Invalid official value"} else str(exc) if isinstance(exc,RuntimeError) and str(exc).startswith("HTTP ") and str(exc)[5:].isdigit() else type(exc).__name__
+            audit.append({"series":code,"status":"UNAVAILABLE","note":note})
     return result,audit

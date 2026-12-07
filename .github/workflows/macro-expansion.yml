@@ -23,6 +23,6 @@ jobs:
           print("Macro sources:",[(a["series"],a["status"]) for a in audit])
           g=E.growth_rates(rows,datetime.now(timezone.utc))
           print("Macro growth:",[(r["series"],r["period"],r["status"],r["yoy_pct"] is not None) for r in g])
-          print("Direct official coverage:",[(a["series"],a["status"],a.get("latest_period")) for a in audit if a["series"] in ("GBP_CPI_YOY","GBP_UNEMPLOYMENT_ONS","EUR_UNEMPLOYMENT_EUROSTAT")])
+          print("Direct official coverage:",[(a["series"],a["status"],a.get("latest_period"),a.get("note")) for a in audit if a["series"] in ("GBP_CPI_YOY","GBP_UNEMPLOYMENT_ONS","EUR_UNEMPLOYMENT_EUROSTAT")])
           assert len(g)>=2
           PY
