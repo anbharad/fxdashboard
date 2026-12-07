@@ -98,5 +98,8 @@ def collect(now=None,days=120):
         else:out[0][1]["monthly_sources"]=details
     from fxdashboard.ons_calendar import collect as ons_collect
     out.append(ons_collect(now,days))
-    audit=[a for _,a in out]+[{"currency":c,"status":"NOT_CONNECTED","note":"National statistical calendar not validated"} for c in ("EUR","JPY","CHF","AUD")]
+    import os
+    from fxdashboard.eurostat_calendar import collect as eurostat_collect
+    out.append(eurostat_collect(now, days, url=os.environ.get("FXDASHBOARD_EUROSTAT_ICS_URL")))
+    audit=[a for _,a in out]+[{"currency":c,"status":"NOT_CONNECTED","note":"National statistical calendar not validated"} for c in ("JPY","CHF","AUD")]
     return unique([r for rows,_ in out for r in rows]),audit
