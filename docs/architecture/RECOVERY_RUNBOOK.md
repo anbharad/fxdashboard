@@ -1,0 +1,7 @@
+# Recovery runbook — v0.9.1 candidate
+## Isolated CI
+The PostgreSQL acceptance workflow now creates a custom-format pg_dump from synthetic CI data only, restores into a separate local database, verifies all five tables, exact rows, payload hashes, RLS and anon/authenticated permissions. Dumps are temporary and not uploaded. This does not certify hosted backup recovery.
+## Hosted database
+Use a private trusted machine with PostgreSQL client compatible with the hosted server. Confirm provider backup/restore support, retention and plan limits. Use a securely configured libpq connection (verify-full TLS, protected credentials, no DSN in shell history or logs). Dump the five application tables to encrypted private storage using pg_dump custom format. Record UTC backup date, SHA-256, PostgreSQL version and retention. Restore only to a separately provisioned isolated test database with required roles, not production. Verify data counts, hashes, constraints, RLS, access permissions and application reads. Do not copy production secrets into a public workflow or publish the dump. Record recovery time and recovery point; do not claim readiness until restore evidence exists.
+## Outstanding gates
+Hosted verification and actual scheduled execution remain unverified. No automatic backup or production restore was authorized or performed.
