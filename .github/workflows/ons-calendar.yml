@@ -1,0 +1,25 @@
+name: ONS calendar live smoke
+on:
+  push:
+    branches: ['feature/international-v095']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: |
+          python - <<'PY'
+          from datetime import datetime,timezone
+          from fxdashboard.ons_calendar import collect
+          rows,audit=collect(datetime.now(timezone.utc))
+          print("ONS audit:",audit)
+          assert rows and audit["status"]=="RECEIVED"
+          PY
