@@ -63,7 +63,7 @@ def collect():
         results=list(pool.map(task,SERIES))
     series={c:s for c,s,_ in results if s is not None}
     audit=[a for _,_,a in results]
-    audit.append({"series":"GOLD","status":"NOT_CONNECTED","note":"Validated keyless spot gold source and usage rights pending; no proxy substituted."})
+    audit.append({"series":"GOLD","status":"NOT_CONNECTED","note":"Daily spot gold not connected; separate World Bank monthly benchmark in manual workspace."})
     try:
         fx,meta=fetch_ecb()
         audit.append({"series":"FX","status":"RECEIVED","latest_date":str(fx.index[-1].date()),**meta})
