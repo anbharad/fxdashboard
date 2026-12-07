@@ -52,7 +52,7 @@ if workspace=="Research archive":
     render_storage(secret_section)
     st.stop()
 if workspace=="Intermarket intelligence":
-    render_intermarket()
+    render_intermarket(secret_section)
     st.stop()
 if workspace=="Intelligence supervisor":
     render_supervisor(ROOT/"data")

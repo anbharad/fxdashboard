@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 from fxdashboard import intermarket as M, gold as G
 
-def render():
+def render(secret_section=None):
     st.header("Intermarket intelligence")
     st.caption("Public daily observations; descriptive cross-asset relationships only. No forecasting or trading signals.")
     if st.button("Refresh intermarket observations"):
@@ -21,6 +21,24 @@ def render():
         st.dataframe([G.summary(gold)],hide_index=True,width="stretch")
         if gold.get("history"):
             st.line_chart(pd.DataFrame(gold["history"]).set_index("period").value)
+    st.subheader("Broker gold quote (read-only)")
+    st.caption("Capital.com gold CFD; separate from World Bank monthly averages. Manual refresh only; not archived or included in scoring.")
+    if st.button("Fetch broker gold quote"):
+        st.session_state.pop("broker_gold_snapshot",None)
+        try:
+            from fxdashboard import broker_gold as B
+            from fxdashboard.broker import safe_broker_error
+            cfg=dict(secret_section("capital")) if secret_section else {}
+            if "api_key" not in cfg and "com" in cfg:cfg=dict(cfg["com"])
+            with st.spinner("Reading broker gold quote"):
+                st.session_state.broker_gold_snapshot=B.collect(cfg)
+        except Exception as exc:
+            from fxdashboard.broker import safe_broker_error
+            st.error(safe_broker_error(exc))
+    quote=st.session_state.get("broker_gold_snapshot")
+    if quote:
+        st.dataframe([quote],hide_index=True,width="stretch")
+        st.caption("Captured observation; refresh to request a new quote. No assumption of continuous real-time pricing.")
     series,fx,audit=st.session_state.get("intermarket_snapshot",({},pd.DataFrame(),[]))
     st.dataframe(audit,hide_index=True,width="stretch")
     if not series:
