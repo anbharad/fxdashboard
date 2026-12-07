@@ -124,7 +124,7 @@ def growth_rates(rows,as_of):
         result.append({"currency":x["currency"],"series":code,"period":latest,
             "frequency":freq,"yoy_pct":x["value"] if code.endswith("_CPI_YOY") else change(4 if freq=="Q" else 12),
             "qoq_pct":change(1) if freq=="Q" and code.endswith("_REAL_GDP") else None,
-            "status":"STALE" if age>(180 if freq=="Q" else 75) else "RECEIVED",
+            "status":"STALE" if age>(180 if freq=="Q" else 75) else "PARTIAL" if not code.endswith("_CPI_YOY") and change(4 if freq=="Q" else 12) is None else "RECEIVED",
             "age_days":age,"source":x["source"],"sha256":x["sha256"]})
     return result
 

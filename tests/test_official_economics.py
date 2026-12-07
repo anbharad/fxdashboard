@@ -9,8 +9,14 @@ def test_ons_rate_not_index():
     assert E.growth_rates(rows,NOW)[0]["yoy_pct"]==-0.2
     with pytest.raises(ValueError):O.parse_ons("GBP_UNEMPLOYMENT_ONS",raw,NOW)
 def test_eurostat_strict_dimensions():
-    dims={"freq":"M","s_adj":"SA","age":"Y15-74","unit":"PC_ACT","sex":"T","geo":"EA21","time":"2026-10"}
+    dims={"freq":"M","s_adj":"SA","age":"TOTAL","unit":"PC_ACT","sex":"T","geo":"EA21","time":"2026-10"}
     j={"id":list(dims),"size":[1]*7,"dimension":{k:{"category":{"index":{v:0}}} for k,v in dims.items()},"value":{"0":6.6}}
     assert O.parse_eurostat(json.dumps(j).encode(),NOW)[0]["value"]==6.6
     j["dimension"]["geo"]["category"]["index"]={"EA20":0}
     with pytest.raises(ValueError):O.parse_eurostat(json.dumps(j).encode(),NOW)
+
+def test_oecd_annual_rate_identity():
+    raw=b"REF_AREA,FREQ,METHODOLOGY,MEASURE,UNIT_MEASURE,EXPENDITURE,ADJUSTMENT,TRANSFORMATION,TIME_PERIOD,OBS_VALUE\nJPN,M,N,CPI,PA,_T,N,GY,2026-10,2.4\n"
+    rows=O.parse_oecd("JPY_OECD_CPI_YOY",raw,NOW)
+    assert E.growth_rates(rows,NOW)[0]["yoy_pct"]==2.4
+    with pytest.raises(ValueError):O.parse_oecd("CHF_OECD_CPI_YOY",raw,NOW)
