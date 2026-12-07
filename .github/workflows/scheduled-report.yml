@@ -1,10 +1,10 @@
 name: Twice-daily FX intelligence
 on:
   schedule:
-    - cron: '0 5,6,13,14 * * 1-5'
+    - cron: '7,17 5,6,13,14 * * 1-5'
   workflow_dispatch:
   push:
-    branches: ['feature/scheduled-reports']
+    branches: ['feature/scheduled-reports', 'feature/operational-v09']
 permissions:
   contents: read
 concurrency:
@@ -17,8 +17,8 @@ jobs:
     env:
       FX_DRY_RUN: ${{ github.event_name != 'schedule' }}
       FX_REPORTS_ENABLED: ${{ vars.FX_REPORTS_ENABLED }}
-      FX_STORAGE_DSN: ${{ secrets.FX_STORAGE_DSN }}
-      FX_STORAGE_CA_CERT: ${{ secrets.FX_STORAGE_CA_CERT }}
+      FX_STORAGE_DSN: ${{ github.event_name == 'schedule' && secrets.FX_STORAGE_DSN || '' }}
+      FX_STORAGE_CA_CERT: ${{ github.event_name == 'schedule' && secrets.FX_STORAGE_CA_CERT || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -28,9 +28,18 @@ class Store:
         conn.execute("PRAGMA foreign_keys=ON")
         return cls(conn)
     @classmethod
-    def postgres(cls,dsn,ca_certificate=None):
+    def postgres(cls,dsn,ca_certificate=None,*,initialize=False):
         from fxdashboard.storage_tls import connect
-        return cls(connect(dsn,ca_certificate),True)
+        db=cls(connect(dsn,ca_certificate),True)
+        try:
+            if initialize:db.init()
+            else:
+                from fxdashboard.storage_security import verify
+                with db.transaction():
+                    with db.conn.cursor() as c:verify(c)
+            return db
+        except BaseException:
+            db.close();raise
     def close(self):self.conn.close()
     def sql(self,s):return s.replace("?","%s") if self.postgres else s
     @contextmanager
@@ -66,8 +75,8 @@ class Store:
                 PRIMARY KEY(prediction_id,horizon),
                 FOREIGN KEY(prediction_id) REFERENCES fx_forward_predictions(prediction_id))""")
             if self.postgres:
-                from fxdashboard.storage_security import protect
-                protect(c)
+                from fxdashboard.storage_security import protect,verify
+                protect(c);verify(c)
             c.close()
     def prediction_put(self,p):
         p=dict(p)

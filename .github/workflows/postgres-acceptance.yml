@@ -1,7 +1,7 @@
 name: PostgreSQL pipeline acceptance
 on:
   push:
-    branches: ['feature/production-hardening', 'feature/source-reliability', main]
+    branches: ['feature/production-hardening', 'feature/source-reliability', 'feature/operational-v09', main]
   workflow_dispatch:
 permissions:
   contents: read

@@ -22,7 +22,7 @@ def main():
         if not dry:
             dsn=os.environ.get("FX_STORAGE_DSN")
             if not dsn:raise ValueError("Private database configuration required")
-            db=Store.postgres(dsn,os.environ.get("FX_STORAGE_CA_CERT"));db.init()
+            db=Store.postgres(dsn,os.environ.get("FX_STORAGE_CA_CERT"))
         for slot in slots:
             existing=db.scheduled_read(slot["id"]) if db else None
             if existing:
@@ -31,6 +31,7 @@ def main():
             else:
                 p=S.collect(Path(__file__).resolve().parents[1]/"data",slot)
             if db and not existing:
+                p["timing_status"]=S.timing_status(slot,p["completed_utc"])
                 if slot["slot"]=="us_premarket":
                     p["morning_comparison"]=S.compare(db.scheduled_read(slot["local_date"]+":eu_morning"),p)
                 db.scheduled_put(slot["id"],p)

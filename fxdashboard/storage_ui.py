@@ -28,14 +28,24 @@ def render(secret_section):
         return
     if st.button("Initialize / verify database"):
         try:
-            db=Store.postgres(dsn,ca)
+            db=Store.postgres(dsn,ca,initialize=True)
         except Exception as exc:st.error("Connection stage: "+diagnostic(exc))
         else:
             try:
-                db.init()
                 st.success("Database schema verified.")
             except Exception as exc:st.error("Schema stage: "+diagnostic(exc))
             finally:db.close()
+    with st.expander("Operational health"):
+        if st.button("Check archive and report health"):
+            try:
+                from fxdashboard.operations import report_health, integrity_counts
+                from datetime import datetime,timezone
+                db=Store.postgres(dsn,ca)
+                try:
+                    st.dataframe(report_health(db,datetime.now(timezone.utc)),hide_index=True,width="stretch")
+                    st.json(integrity_counts(db))
+                finally:db.close()
+            except Exception:st.error("Archive security, integrity or connectivity verification failed.")
     with st.expander("Automated intelligence reports"):
         if st.button("List scheduled reports"):
             try:
