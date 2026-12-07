@@ -96,3 +96,23 @@ def compare(morning,current):
     return [{"currency":r["currency"],"morning":old.get(r["currency"]),"current":r.get("Combined"),
              "change":r["Combined"]-old[r["currency"]] if r.get("Combined") is not None and old.get(r["currency"]) is not None else None}
             for r in b.get("scores",[])]
+
+def timing_status(slot,completed):
+    done=datetime.fromisoformat(completed)
+    if done.tzinfo is None:raise ValueError("Timezone-aware completion required")
+    target=datetime.fromisoformat(slot["target_utc"])
+    deadline=target+timedelta(minutes=30 if slot["slot"]=="us_premarket" else 60)
+    if done<target:raise ValueError("Completion before target")
+    return "ON_TIME" if done<deadline else "LATE"
+
+def expected_slots(now,days=7):
+    if now.tzinfo is None or not 1<=days<=31:raise ValueError("Invalid health window")
+    out=[]
+    for label,tz,h in (("eu_morning",BERLIN,7),("us_premarket",NY,9)):
+        day=now.astimezone(tz).date()
+        for i in range(days):
+            d=day-timedelta(days=i)
+            if d.weekday()>=5 or (label=="us_premarket" and d in holidays.financial_holidays("NYSE",years=d.year)):continue
+            t=datetime.combine(d,time(h),tzinfo=tz)
+            if t<=now:out.append({"id":f"{d.isoformat()}:{label}","slot":label,"local_date":d.isoformat(),"target_utc":t.astimezone(timezone.utc).isoformat()})
+    return sorted(out,key=lambda r:r["target_utc"],reverse=True)
