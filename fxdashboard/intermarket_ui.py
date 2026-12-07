@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 import pandas as pd
 import streamlit as st
-from fxdashboard import intermarket as M
+from fxdashboard import intermarket as M, gold as G
 
 def render():
     st.header("Intermarket intelligence")
@@ -11,6 +11,16 @@ def render():
         with st.spinner("Reading public market series and ECB rates"):
             st.session_state.intermarket_snapshot=M.collect()
             st.session_state.intermarket_collected_utc=datetime.now(timezone.utc).isoformat()
+    st.subheader("Monthly gold benchmark")
+    st.caption("World Bank Pink Sheet; monthly average USD per troy ounce, not live spot.")
+    if st.button("Refresh monthly gold benchmark"):
+        with st.spinner("Reading World Bank monthly commodity data"):
+            st.session_state.gold_snapshot=G.collect()
+    gold=st.session_state.get("gold_snapshot")
+    if gold:
+        st.dataframe([G.summary(gold)],hide_index=True,width="stretch")
+        if gold.get("history"):
+            st.line_chart(pd.DataFrame(gold["history"]).set_index("period").value)
     series,fx,audit=st.session_state.get("intermarket_snapshot",({},pd.DataFrame(),[]))
     st.dataframe(audit,hide_index=True,width="stretch")
     if not series:
@@ -28,4 +38,4 @@ def render():
         st.dataframe(df,hide_index=True,width="stretch")
         st.download_button("Download correlation observations",df.to_csv(index=False),"intermarket_correlations.csv","text/csv")
     else:st.info("No usable aligned observations.")
-    st.caption("At least 20 matching intervals; no forward fill. Currency returns are relative to the six-currency basket. ECB reference rates and asset closing observations have different intraday timings. Correlation is not causal or predictive. Stale assets are excluded from correlation calculations. Gold and international yield differentials remain pending.")
+    st.caption("At least 20 matching intervals; no forward fill. Currency returns are relative to the six-currency basket. ECB reference rates and asset closing observations have different intraday timings. Correlation is not causal or predictive. Stale assets are excluded from correlation calculations. Monthly gold is displayed separately and excluded from daily correlations. Monthly international yield differentials are available in Economic data intelligence.")

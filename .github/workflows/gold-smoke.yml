@@ -1,0 +1,25 @@
+name: World Bank gold live smoke
+on:
+  push:
+    branches: ['feature/gold-intelligence']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: |
+          python - <<'PY'
+          from fxdashboard import gold as G
+          r=G.collect()
+          print("Gold source status:",r["status"],r.get("period"),r.get("note"),"history count",len(r.get("history",[])))
+          assert r["status"]=="RECEIVED"
+          assert r["mom_pct"] is not None and r["yoy_pct"] is not None
+          PY

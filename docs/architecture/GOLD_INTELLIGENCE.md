@@ -1,0 +1,2 @@
+# Gold intelligence
+World Bank Pink Sheet monthly nominal USD per troy ounce gold averages. Separate manual workspace with month-over-month and year-over-year exact-period changes, 60 months maximum, source audit and freshness. No daily correlation, no spot proxy, no broker prices, no scoring change. No automatic archival or redistribution until applicable terms verified. Workbook structure and network access require live smoke. IMF news and release calendar remain separate tasks.
