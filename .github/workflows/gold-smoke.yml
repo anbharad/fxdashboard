@@ -20,6 +20,16 @@ jobs:
           from fxdashboard import gold as G
           r=G.collect()
           print("Gold source status:",r["status"],r.get("period"),r.get("note"),"history count",len(r.get("history",[])))
+          if r["status"]!="RECEIVED":
+              from io import BytesIO
+              from openpyxl import load_workbook
+              raw=G.get(G.SOURCE)
+              wb=load_workbook(BytesIO(raw),read_only=True,data_only=True)
+              print("Workbook sheets:",wb.sheetnames)
+              if "Monthly Prices" in wb.sheetnames:
+                  for row in wb["Monthly Prices"].iter_rows(max_row=8,values_only=True):
+                      print("Workbook header diagnostics:",[(i,str(v)[:90]) for i,v in enumerate(row) if i==0 or "gold" in str(v).lower() or "toz" in str(v).lower()])
+              wb.close()
           assert r["status"]=="RECEIVED"
           assert r["mom_pct"] is not None and r["yoy_pct"] is not None
           PY

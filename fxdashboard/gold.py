@@ -7,7 +7,16 @@ import zipfile
 import math
 import pandas as pd
 from openpyxl import load_workbook
-from fxdashboard.economic_data import get
+import requests
+
+def get(url):
+    with requests.get(url,timeout=(8,30),stream=True,allow_redirects=False) as r:
+        if r.status_code!=200:raise RuntimeError("HTTP "+str(r.status_code))
+        data=bytearray()
+        for chunk in r.iter_content(65536):
+            data.extend(chunk)
+            if len(data)>15_000_000:raise ValueError("Workbook download too large")
+        return bytes(data)
 SOURCE="https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/related/CMO-Historical-Data-Monthly.xlsx"
 LANDING="https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/world-bank-commodities-price-data-the-pink-sheet"
 def parse(raw,now):
@@ -59,6 +68,9 @@ def parse(raw,now):
             "notice":"Monthly average, not live XAU/USD or a daily correlation input. Latest retrieved vintage."}
 def collect():
     try:return parse(get(SOURCE),datetime.now(timezone.utc))
-    except Exception as exc:return {"series":"GOLD_MONTHLY","status":"UNAVAILABLE","source":SOURCE,"note":type(exc).__name__}
+    except Exception as exc:
+        allowed={"Workbook download too large","Workbook too large","Unexpected workbook sheet","Unexpected gold column","Workbook row limit","Duplicate monthly gold period","Invalid gold price","Gold units not verified","No completed gold observations"}
+        note=str(exc) if str(exc) in allowed else type(exc).__name__
+        return {"series":"GOLD_MONTHLY","status":"UNAVAILABLE","source":SOURCE,"note":note}
 def summary(snapshot):
     return {k:v for k,v in snapshot.items() if k!="history"}
