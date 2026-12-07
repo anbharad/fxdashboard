@@ -29,7 +29,7 @@ def render():
         st.info("No analyst-consensus feed configured. Raw surprise = actual minus consensus in matching units; no aggregate index or trade signal.")
 
     with t3:
-        st.caption("Official US BLS/BEA releases with Berlin time. Other currencies remain explicitly unconnected. Dates can be revised.")
+        st.caption("Official US BLS/BEA and UK ONS releases with Berlin time. Remaining currencies explicitly unconnected. Dates can be revised.")
         if st.button("Refresh statistical releases"):
             with st.spinner("Reading official statistical schedules"):
                 st.session_state.statistical_calendar=T.collect()

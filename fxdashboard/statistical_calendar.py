@@ -96,5 +96,7 @@ def collect(now=None,days=120):
         fallback,details=bls_fallback(now,days)
         if fallback:out[0]=(fallback,{"publisher":"BLS","currency":"USD","status":"RECEIVED_FALLBACK","count":len(fallback),"source":BLS,"monthly_sources":details})
         else:out[0][1]["monthly_sources"]=details
-    audit=[a for _,a in out]+[{"currency":c,"status":"NOT_CONNECTED","note":"National statistical calendar not validated"} for c in ("EUR","GBP","JPY","CHF","AUD")]
+    from fxdashboard.ons_calendar import collect as ons_collect
+    out.append(ons_collect(now,days))
+    audit=[a for _,a in out]+[{"currency":c,"status":"NOT_CONNECTED","note":"National statistical calendar not validated"} for c in ("EUR","JPY","CHF","AUD")]
     return unique([r for rows,_ in out for r in rows]),audit

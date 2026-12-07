@@ -1,0 +1,2 @@
+# UK statistical release calendar
+Official ONS API documented at https://developer.ons.gov.uk/search/search-releases/. Upcoming confirmed release titles only; cancelled, published, postponed and provisional entries excluded. Explicit time zone conversions. Query results are bounded and not comprehensive. Live acceptance required. Swiss daily 2Y, IMF, other calendars and automated consensus remain open.
