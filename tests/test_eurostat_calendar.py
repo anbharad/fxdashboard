@@ -7,7 +7,7 @@ def fixture(*events):
     return ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\n" + "".join("BEGIN:VEVENT\r\n" + e + "\r\nEND:VEVENT\r\n" for e in events) + "END:VCALENDAR\r\n").encode()
 
 def test_explicit_time_and_duplicate():
-    e = "UID:a\r\nDTSTART;TZID=Europe/Luxembourg:20261210T110000\r\nSUMMARY:Inflation"
+    e = "UID:a\r\nDTSTART;TZID=Europe/Luxembourg:20261210T110000\r\nSUMMARY:Inflation\r\nSTATUS:CONFIRMED"
     rows = E.parse(fixture(e, e.replace("UID:a", "UID:b")), NOW, E.SOURCE_PAGE)
     assert len(rows) == 1
     assert rows[0]["currency"] == "EUR"
@@ -36,6 +36,10 @@ def test_network_failure(monkeypatch):
     assert rows == [] and audit["status"] == "UNAVAILABLE"
 
 def test_configured_feed(monkeypatch):
-    monkeypatch.setattr(E, "get", lambda url: fixture("UID:a\r\nDTSTART:20261210T100000Z\r\nSUMMARY:GDP"))
+    monkeypatch.setattr(E, "get", lambda url: fixture("UID:a\r\nDTSTART:20261210T100000Z\r\nSUMMARY:GDP\r\nSTATUS:CONFIRMED"))
     rows, audit = E.collect(NOW, url=E.SOURCE_PAGE)
     assert len(rows) == 1 and audit["status"] == "RECEIVED"
+
+
+def test_missing_status_is_not_confirmation():
+    assert E.parse(fixture("UID:a\r\nDTSTART:20261210T100000Z\r\nSUMMARY:GDP"), NOW, E.SOURCE_PAGE) == []

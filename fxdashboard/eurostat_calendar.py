@@ -1,4 +1,4 @@
-"""Eurostat release-calendar adapter. Explicit timed releases only."""
+"""Eurostat release-calendar adapter. Explicitly confirmed timed releases only."""
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from zoneinfo import ZoneInfo
@@ -24,7 +24,7 @@ def parse(raw, now, source, days=120):
     digest = sha256(raw).hexdigest()
     for e in cal.walk("VEVENT"):
         title = str(e.get("SUMMARY", "")).strip()
-        if not relevant(title) or str(e.get("STATUS", "")).upper() in ("CANCELLED", "TENTATIVE"):
+        if not relevant(title) or str(e.get("STATUS", "")).upper() != "CONFIRMED":
             continue
         if "DTSTART" not in e or "RRULE" in e or "RECURRENCE-ID" in e or "RDATE" in e:
             continue
