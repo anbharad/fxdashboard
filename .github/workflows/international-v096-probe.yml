@@ -7,6 +7,9 @@ on:
       - 'fxdashboard/eurostat_calendar.py'
       - '.github/workflows/international-v096-probe.yml'
   workflow_dispatch:
+concurrency:
+  group: international-v096-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -18,6 +21,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install requests beautifulsoup4 icalendar pandas
+      - run: pip install -r requirements.txt matplotlib
       - name: Probe public sources (diagnostic only)
         run: python -m tools.probe_international_v096
