@@ -96,6 +96,12 @@ def main():
         report["japan_cpi"] = {"audit": audit, "events": rows[:12]}
     except Exception as exc:
         report["japan_cpi"] = {"status": "UNAVAILABLE", "error": type(exc).__name__}
+    try:
+        from fxdashboard.swiss_calendar import collect as swiss_collect
+        rows, audit = swiss_collect(datetime.now(timezone.utc))
+        report["swiss_prices"] = {"audit": audit, "events": rows}
+    except Exception as exc:
+        report["swiss_prices"] = {"status": "UNAVAILABLE", "error": type(exc).__name__}
     print(json.dumps(report, indent=2, ensure_ascii=False))
 if __name__ == "__main__":
     main()
