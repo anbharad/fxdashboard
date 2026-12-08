@@ -17,6 +17,7 @@ FEEDS={
 "RBA":("AUD","https://www.rba.gov.au/rss/rss-cb-media-releases.xml"),
 "BoJ":("JPY","https://www.boj.or.jp/en/rss/whatsnew.xml"),
 "SNB":("CHF","https://www.snb.ch/public/rss/en/news"),
+"FSB":("GLOBAL","https://www.fsb.org/wordpress/content_type/press-releases/feed/"),
 "BIS":("GLOBAL","https://www.bis.org/doclist/all_pressrels.rss"),
 "IMF":("GLOBAL","https://www.imf.org/en/News/RSS"),
 }
@@ -73,6 +74,43 @@ def parse(name,raw,now):
                     "retrieved_utc":now.astimezone(timezone.utc).isoformat(),
                     "id":sha256((name+"|"+url+"|"+title).encode()).hexdigest()})
     return out
+def parse_boj_archive(raw,now):
+    """Official dated news rows; never infer an intraday publication time."""
+    from bs4 import BeautifulSoup
+    from zoneinfo import ZoneInfo
+    from datetime import time
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("Timezone-aware acquisition time required")
+    soup=BeautifulSoup(raw,"html.parser")
+    result=[]
+    tz=ZoneInfo("Asia/Tokyo")
+    for li in soup.select("li"):
+        text=clean(li.get_text(" ",strip=True))
+        m=re.match(r"^([A-Za-z]+)\.?\s+(\d{1,2}),\s+(20\d{2})\b",text)
+        if not m:continue
+        month,day,year=m.groups()
+        if month=="Sept":month="Sep"
+        try:
+            d=datetime.strptime(f"{month} {day} {year}","%b %d %Y").date() if len(month)==3 else datetime.strptime(f"{month} {day} {year}","%B %d %Y").date()
+        except ValueError:continue
+        cutoff=datetime.combine(d+timedelta(days=1),time.min,tzinfo=tz)
+        if not now-timedelta(days=30)<=cutoff<=now:continue
+        links=li.find_all("a",href=True)
+        if len(links)!=1:continue
+        a=links[0]
+        try:url=safe_url("BoJ",urljoin("https://www.boj.or.jp/en/whatsnew/index.htm",a["href"]))
+        except ValueError:continue
+        if not urlsplit(url).path.startswith("/en/"):continue
+        title=clean(a.get_text(" ",strip=True))
+        if not title or len(title)>600:continue
+        result.append({"publisher":"BoJ","currency_scope":"JPY","published_utc":None,
+                       "published_date":d.isoformat(),"date_precision":"date only (Tokyo)",
+                       "sort_utc":cutoff.astimezone(timezone.utc).isoformat(),"headline":title,
+                       "topics":"; ".join(topics(title)),"source_url":url,
+                       "retrieved_utc":now.astimezone(timezone.utc).isoformat(),
+                       "id":sha256(("BoJ|"+url+"|"+title).encode()).hexdigest()})
+    return dedup(result)
+
 def parse_rba_archive(raw,now):
     """Date-only archive: use conservative end-of-local-day cutoff; never invent publication time."""
     from bs4 import BeautifulSoup
@@ -122,6 +160,12 @@ def collect():
             if not rows:raise ValueError("No recent dated entries")
             return rows[:40],{"publisher":name,"status":"RECEIVED","count":len(rows),"source":url,"sha256":sha256(raw).hexdigest()}
         except Exception as exc:
+            if name=="BoJ":
+                try:
+                    url,raw=fetch(name,"https://www.boj.or.jp/en/whatsnew/index.htm")
+                    rows=parse_boj_archive(raw,datetime.now(timezone.utc))
+                    if rows:return rows[:40],{"publisher":name,"status":"RECEIVED_FALLBACK","count":len(rows),"source":url,"sha256":sha256(raw).hexdigest(),"note":"RSS unavailable; archive publication dates only"}
+                except Exception:pass
             if name=="RBA":
                 try:
                     url,raw=fetch(name,"https://www.rba.gov.au/media-releases/")

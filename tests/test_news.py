@@ -25,3 +25,19 @@ def test_news_workspace():
     app.sidebar.radio[0].set_value("Official news intelligence").run()
     assert not app.exception
     assert any("Official news intelligence" in h.value for h in app.header)
+
+
+def test_boj_archive_date_precision_and_host():
+    raw=b'''<ul><li>Dec. 4, 2026 Monetary Policy <a href="/en/mopo/example.htm">Monetary policy</a></li>
+    <li>Dec. 4, 2026 <a href="https://evil.example/x">External</a></li>
+    <li>Dec. 7, 2026 <a href="/en/future.htm">Future</a></li>
+    <li>Oct. 1, 2026 <a href="/en/old.htm">Old</a></li></ul>'''
+    rows=N.parse_boj_archive(raw,NOW)
+    assert len(rows)==1 and rows[0]["published_utc"] is None
+    assert rows[0]["published_date"]=="2026-12-04"
+    assert rows[0]["sort_utc"]=="2026-12-04T15:00:00+00:00"
+    assert rows[0]["currency_scope"]=="JPY"
+
+def test_fsb_official_feed():
+    raw=b'<rss><channel><item><title>Financial stability</title><link>https://www.fsb.org/example/</link><pubDate>Fri, 04 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>'
+    assert N.parse("FSB",raw,NOW)[0]["currency_scope"]=="GLOBAL"
