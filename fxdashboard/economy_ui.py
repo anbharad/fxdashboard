@@ -11,6 +11,7 @@ def render():
     if st.button("Refresh economic series"):
         with st.spinner("Reading public economic sources"):
             st.session_state.economic_series=E.collect()
+            st.session_state.economic_series_collected_utc=datetime.now(timezone.utc).isoformat()
     rows,audit=st.session_state.get("economic_series",([],[]))
     st.dataframe(audit,hide_index=True,width="stretch")
     if not rows:

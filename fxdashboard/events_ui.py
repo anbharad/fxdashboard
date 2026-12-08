@@ -33,6 +33,7 @@ def render():
         if st.button("Refresh statistical releases"):
             with st.spinner("Reading official statistical schedules"):
                 st.session_state.statistical_calendar=T.collect()
+                st.session_state.statistical_calendar_collected_utc=datetime.now(timezone.utc).isoformat()
         rows,audit=st.session_state.get("statistical_calendar",([],[]))
         if any(a.get("publisher")=="BLS" and a.get("status")=="UNAVAILABLE" for a in audit):
             st.warning("BLS release dates unavailable. BEA releases alone do not constitute a complete US calendar.")
@@ -52,6 +53,7 @@ def render():
         if st.button("Refresh international calendar"):
             with st.spinner("Reading supplementary schedules"):
                 st.session_state.supplementary_calendar=A.collect(datetime.now(timezone.utc))
+                st.session_state.supplementary_calendar_collected_utc=datetime.now(timezone.utc).isoformat()
         supplementary,audit=st.session_state.get("supplementary_calendar",([],{}))
         official,_=st.session_state.get("statistical_calendar",([],[]))
         reviewed,summary=review_snapshot(supplementary,official,datetime.now(timezone.utc))

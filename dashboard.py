@@ -35,7 +35,11 @@ def secret_section(name):
 
 
 st.warning(R.NOTICE)
-workspace=st.sidebar.radio("Workspace",["Currency dashboard","Central bank intelligence","Economic calendar & releases","Official news intelligence","Economic data intelligence","Research archive","Intermarket intelligence","Intelligence supervisor"],key="workspace")
+workspace=st.sidebar.radio("Workspace",["Currency dashboard","Central bank intelligence","Economic calendar & releases","Official news intelligence","Economic data intelligence","Research archive","Intermarket intelligence","Intelligence supervisor","Data Quality & Source Health"],key="workspace")
+if workspace=="Data Quality & Source Health":
+    from fxdashboard.source_health_ui import render as render_health
+    render_health()
+    st.stop()
 if workspace=="Central bank intelligence":
     render_cb(ROOT/"data",secret_section)
     st.stop()
