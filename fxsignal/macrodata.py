@@ -218,6 +218,19 @@ def us_2y() -> pd.Series:
     return pd.concat(out).astype(float)
 
 
+def us_2y_fred() -> pd.Series:
+    from fxdashboard.source_registry import USD_FRED
+    df = pd.read_csv(io.StringIO(_get(USD_FRED.url).text))
+    dcol = next(c for c in df.columns if c.lower() in ("observation_date", "date"))
+    if USD_FRED.series not in df or len(df.columns) != 2:
+        raise ValidationError("Unexpected FRED DGS2 schema")
+    dates = pd.to_datetime(df[dcol], errors="raise")
+    if dates.duplicated().any():
+        raise ValidationError("Duplicate FRED DGS2 dates")
+    values = pd.to_numeric(df[USD_FRED.series].replace(".", np.nan), errors="raise")
+    return pd.Series(values.values, index=dates).dropna().sort_index().tail(260)
+
+
 def eur_2y() -> pd.Series:
     start = (pd.Timestamp.today() - pd.Timedelta(days=120)).strftime("%Y-%m-%d")
     url = ("https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y"
@@ -671,6 +684,17 @@ def build(now: pd.Timestamp, data_dir: Path) -> MacroBuild:
         src, fn = Y2_FETCHERS[c]
         f = run(f"2Y {c}", src, fn, kind="y2", now=now)
         fetches.append(f)
+        # Preserve existing business-day freshness and history checks. No
+        # splicing, and never manufacture a publication timestamp for FRED.
+        if c == "USD" and (not f.ok or len(f.series) < 21 or
+                           daily_status(f.series.index[-1], now, LAG_BD[c], c) not in USABLE):
+            from fxdashboard.source_registry import USD_FRED
+            alt = run("2Y USD fallback", USD_FRED.provider, us_2y_fred, kind="y2", now=now)
+            fetches.append(alt)
+            if (alt.ok and len(alt.series) >= 21 and
+                    daily_status(alt.series.index[-1], now, LAG_BD[c], c) in USABLE):
+                alt.notes.append("Primary Treasury series failed history/freshness/source checks")
+                f, src = alt, USD_FRED.provider
         if f.ok and len(f.series) >= 21:
             s = f.series
             st_ = daily_status(s.index[-1], now, LAG_BD[c], c)
