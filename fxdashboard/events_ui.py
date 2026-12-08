@@ -29,12 +29,14 @@ def render():
         st.info("No analyst-consensus feed configured. Raw surprise = actual minus consensus in matching units; no aggregate index or trade signal.")
 
     with t3:
-        st.caption("Official US BLS/BEA and UK ONS releases with Berlin time. Remaining currencies explicitly unconnected. Dates can be revised.")
+        st.caption("Official statistical releases in Berlin time. ABS covers the current calendar view only; Eurostat requires a validated feed. Missing coverage is shown in the source audit. Dates can be revised.")
         if st.button("Refresh statistical releases"):
             with st.spinner("Reading official statistical schedules"):
                 st.session_state.statistical_calendar=T.collect()
         rows,audit=st.session_state.get("statistical_calendar",([],[]))
         if any(a.get("publisher")=="BLS" and a.get("status")=="UNAVAILABLE" for a in audit):
             st.warning("BLS release dates unavailable. BEA releases alone do not constitute a complete US calendar.")
+        if any(a.get("publisher")=="ABS" for a in audit):
+            st.warning("Australian calendar coverage is partial. ABS times are provisional and must be rechecked before trading; missing events do not indicate a clear trading window.")
         st.dataframe(audit,hide_index=True,width="stretch")
         st.dataframe(rows,hide_index=True,width="stretch")

@@ -13,3 +13,22 @@ def test_bea_date_and_time():
 def test_bls_monthly_list():
     raw=b"<table><tr><td>Thursday, December 10, 2026</td><td>08:30 AM</td><td>Consumer Price Index for November 2026</td></tr></table>"
     assert T.parse_bls_list(raw,NOW,"fixture")[0]["berlin_time"]=="2026-12-10T14:30:00+01:00"
+
+
+def test_collector_includes_abs_provisional(monkeypatch):
+    from fxdashboard import abs_calendar, ons_calendar, eurostat_calendar
+    def fail(url):
+        raise TimeoutError()
+    monkeypatch.setattr(T,"get",fail)
+    monkeypatch.setattr(T,"bls_fallback",lambda now,days:([],[]))
+    monkeypatch.setattr(ons_calendar,"collect",lambda *a,**k:([],{"currency":"GBP","status":"UNAVAILABLE"}))
+    monkeypatch.setattr(eurostat_calendar,"collect",lambda *a,**k:([],{"currency":"EUR","status":"NOT_CONNECTED"}))
+    row={"currency":"AUD","event":"Labour Force, Australia","release_utc":"2026-12-17T00:30:00+00:00","status":"PROVISIONAL"}
+    monkeypatch.setattr(abs_calendar,"collect",lambda *a,**k:([row],{"publisher":"ABS","currency":"AUD","status":"RECEIVED_PROVISIONAL","count":1}))
+    rows,audit=T.collect(NOW)
+    assert rows==[row]
+    assert [a["status"] for a in audit if a.get("currency")=="AUD"]==["RECEIVED_PROVISIONAL"]
+
+def test_unique_keeps_distinct_currencies():
+    common={"event":"GDP","release_utc":"2026-12-17T00:30:00+00:00"}
+    assert len(T.unique([dict(common,currency="AUD"),dict(common,currency="USD")]))==2

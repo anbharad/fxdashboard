@@ -1,4 +1,4 @@
-"""Official US statistical release calendar; no inferred times or consensus."""
+"""Official statistical release calendars; no inferred times or consensus."""
 from datetime import datetime,timedelta,timezone
 from zoneinfo import ZoneInfo
 from hashlib import sha256
@@ -48,7 +48,7 @@ def parse_bea(raw,now,year,source,days=120):
             result.append(event(title,dt,source,sha256(raw).hexdigest(),now))
     return unique(result)
 def unique(rows):
-    return sorted({(r["event"],r["release_utc"]):r for r in rows}.values(),key=lambda r:r["release_utc"])
+    return sorted({(r["currency"],r["event"],r["release_utc"]):r for r in rows}.values(),key=lambda r:r["release_utc"])
 def parse_bls_list(raw,now,source,days=120):
     soup=BeautifulSoup(raw,"html.parser")
     result=[]
@@ -101,5 +101,7 @@ def collect(now=None,days=120):
     import os
     from fxdashboard.eurostat_calendar import collect as eurostat_collect
     out.append(eurostat_collect(now, days, url=os.environ.get("FXDASHBOARD_EUROSTAT_ICS_URL")))
-    audit=[a for _,a in out]+[{"currency":c,"status":"NOT_CONNECTED","note":"National statistical calendar not validated"} for c in ("JPY","CHF","AUD")]
+    from fxdashboard.abs_calendar import collect as abs_collect
+    out.append(abs_collect(now, days))
+    audit=[a for _,a in out]+[{"currency":c,"status":"NOT_CONNECTED","note":"National statistical calendar not validated"} for c in ("JPY","CHF")]
     return unique([r for rows,_ in out for r in rows]),audit
