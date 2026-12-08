@@ -118,6 +118,16 @@ def main():
                 report["swiss_prices"].setdefault("parser_details",[]).append({"title":title,"error":type(exc).__name__})
     except Exception as exc:
         report["swiss_prices"] = {"status": "UNAVAILABLE", "error": type(exc).__name__}
+    try:
+        raw, url, kind = fetch("https://showmytrades.com/api/public/calendar/v1",
+                               {"currency":"USD,EUR,GBP,JPY,CHF,AUD","impact":"high,medium","days":30,"format":"json"})
+        payload = json.loads(raw)
+        report["showmytrades"] = {"status":"SCHEMA_REVIEW_REQUIRED","source":url,
+            "sha256":sha256(raw).hexdigest(),"content_type":kind,
+            "top_level_keys":list(payload) if isinstance(payload,dict) else [],
+            "sample":str(payload)[:12000]}
+    except Exception as exc:
+        report["showmytrades"] = {"status":"UNAVAILABLE","error":type(exc).__name__}
     print(json.dumps(report, indent=2, ensure_ascii=False))
 if __name__ == "__main__":
     main()

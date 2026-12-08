@@ -105,5 +105,7 @@ def collect(now=None,days=120):
     out.append(abs_collect(now, days))
     from fxdashboard.japan_calendar import collect as japan_collect
     out.append(japan_collect(now, days))
-    audit=[a for _,a in out]+[{"currency":c,"status":"NOT_CONNECTED","note":"National statistical calendar not validated"} for c in ("CHF",)]
+    from fxdashboard.swiss_calendar import collect as swiss_collect
+    out.append(swiss_collect(now, days))
+    audit=[a for _,a in out]
     return unique([r for rows,_ in out for r in rows]),audit

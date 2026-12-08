@@ -40,5 +40,7 @@ def render():
             st.warning("Australian calendar coverage is partial. ABS times are provisional and must be rechecked before trading; missing events do not indicate a clear trading window.")
         if any(a.get("publisher")=="Japan Statistics Bureau" for a in audit):
             st.warning("Japanese statistical coverage is CPI only. Published normal release times are provisional; reconfirm event-specific timing. Missing releases do not establish a clear trading window.")
+        if any(a.get("publisher")=="Swiss FSO" for a in audit):
+            st.warning("Swiss calendar covers 2026 reference-period CPI/PPI schedules only, through January 2027. Times are provisional; renew annual sources and verify before trading.")
         st.dataframe(audit,hide_index=True,width="stretch")
         st.dataframe(rows,hide_index=True,width="stretch")
