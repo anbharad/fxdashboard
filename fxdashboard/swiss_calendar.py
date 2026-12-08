@@ -22,7 +22,7 @@ def parse_text(text, title, year, now, days=120):
     text=" ".join(text.split())
     heading=f"Publication dates for the {title} in {year}"
     if text.count(heading)!=1:raise ValueError("Schedule heading missing or ambiguous")
-    section=text.split(heading,1)[1]
+    section=text.split(heading,1)[1].strip()
     if not re.match(r"The (?:CPI )?press release will be published at 8\.30 am on the following dates:",section):
         raise ValueError("Schedule time not verified")
     match=re.search(r"(?:CPI|Index) for Publication date\s+((?:(?:"+"|".join(MONTHS)+r")\s+\d{2}\.\d{2}\.\d{4}\s*){12})",section)

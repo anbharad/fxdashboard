@@ -100,6 +100,22 @@ def main():
         from fxdashboard.swiss_calendar import collect as swiss_collect
         rows, audit = swiss_collect(datetime.now(timezone.utc))
         report["swiss_prices"] = {"audit": audit, "events": rows}
+        from fxdashboard.swiss_calendar import SOURCES, parse as parse_swiss
+        from pypdf import PdfReader
+        from io import BytesIO
+        for title, source in SOURCES.items():
+            try:
+                payload, _, _ = fetch(source)
+                pdf = PdfReader(BytesIO(payload))
+                sample = pdf.pages[1].extract_text()[:2500] if len(pdf.pages)>1 else ""
+                try:
+                    parsed = parse_swiss(payload,title,datetime.now(timezone.utc))
+                    result = {"count":len(parsed)}
+                except ValueError as exc:
+                    result = {"error":str(exc)}
+                report["swiss_prices"].setdefault("parser_details",[]).append({"title":title,"sample":sample,"result":result})
+            except Exception as exc:
+                report["swiss_prices"].setdefault("parser_details",[]).append({"title":title,"error":type(exc).__name__})
     except Exception as exc:
         report["swiss_prices"] = {"status": "UNAVAILABLE", "error": type(exc).__name__}
     print(json.dumps(report, indent=2, ensure_ascii=False))
