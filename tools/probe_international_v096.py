@@ -73,7 +73,9 @@ def main():
                 samples.append({"tag": tag.name, "text": text[:180],
                                 "datetime": tag.get("datetime"),
                                 "parent": " ".join(tag.parent.stripped_strings)[:240]})
-        report["abs"] = {"status": "SCHEMA_REVIEW_REQUIRED", "source": url,
+        from fxdashboard.abs_calendar import parse as parse_abs
+        parsed = parse_abs(raw, datetime.now(timezone.utc))
+        report["abs"] = {"parsed_events": parsed[:15], "parsed_count": len(parsed), "status": "SCHEMA_REVIEW_REQUIRED", "source": url,
                          "sha256": sha256(raw).hexdigest(), "samples": samples[:70]}
     except Exception as exc:
         report["abs"] = {"status": "UNAVAILABLE", "error": type(exc).__name__}
