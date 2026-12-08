@@ -1,7 +1,12 @@
 name: Official news smoke
 on:
   push:
-    branches: ['feature/public-news-intelligence']
+    branches: ['feature/public-news-intelligence', 'feature/international-v096']
+    paths:
+      - 'fxdashboard/news.py'
+      - 'tools/check_news_sources.py'
+      - '.github/workflows/news-smoke.yml'
+      - 'tests/test_news.py'
   workflow_dispatch:
 permissions:
   contents: read
