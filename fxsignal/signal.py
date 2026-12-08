@@ -222,6 +222,10 @@ def evaluate(now: pd.Timestamp, data: dict[str, PairData], macro: MacroInputs, e
         eng = Engine(pair, d, data[pair].frames(now, short), check, now)
         setups = eng.run()
         out["signals"].append(report(role, pp, setups, short, now, plan))
+    # These are independent research candidates, not simultaneous permissions.
+    for candidate in out["signals"]:
+        candidate["execution_permission"] = "NOT_GRANTED"
+        candidate["execution_note"] = "Independent research candidate; refresh account, calendar and quote evidence before any manual paper action."
     return out
 
 
