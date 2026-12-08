@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from numbers import Real
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Callable, Optional
@@ -106,7 +107,8 @@ def gate0(acc: Account) -> Gate0:
     loss_day = -min(0.0, acc.realized_today_pct)
     loss_week = -min(0.0, acc.realized_week_pct)
     b_day = P["P22_max_daily_loss"] - loss_day - open_risk - acc.cost_reserve_pct
-    b_week = P["P22_max_weekly_loss"] - loss_week - open_risk - acc.cost_reserve_pct
+    # Open-position and cost-reserve percentages refer to start-of-day equity.
+    b_week = P["P22_max_weekly_loss"] - loss_week - (open_risk + acc.cost_reserve_pct) * acc.start_day_equity / acc.start_week_equity
     mn = P["P21_risk_min"]
     c = {
         "daily_loss": "PASS" if loss_day < P["P22_max_daily_loss"] else "FAIL",
@@ -185,13 +187,17 @@ class Instrument:
     unit_step: float = 1.0
 
 
+def positive(value):
+    return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+
+
 def make_check(pair: str, direction: int, setup_tier: str, acc: Account, events: list[Event],
-               quote: QuoteFn, median_spread: MedianSpreadFn, conv: ConvFn, instr: Instrument):
+               quote: QuoteFn, median_spread: MedianSpreadFn, conv: ConvFn, instr: Instrument, *, timed_conv=None):
     """Return the CheckFn the engine calls at M5 confirmation."""
-    g0 = gate0(acc)
     hard_exit_cache = {}
 
     def check(ctx):
+        g0 = gate0(acc)
         s, t = ctx.setup, ctx.order_time
         d = berlin_date(t)
         hard_exit = hard_exit_cache.setdefault(d, berlin_dt(d, P["P12_hard_exit"]))
@@ -200,7 +206,12 @@ def make_check(pair: str, direction: int, setup_tier: str, acc: Account, events:
         det: dict = {}
         if not g0.passed and g0.checks.get("account_inputs") == "FAIL":
             return False, "G0", {"checks": {"G0": "FAIL"}, "account_errors": account_input_errors(acc)}
-        bid, ask = quote(t)
+        try:
+            bid, ask = quote(t)
+            if not positive(bid) or not positive(ask) or ask <= bid:
+                raise ValueError("Invalid bid/ask")
+        except (ValueError, TypeError, LookupError, ArithmeticError):
+            return False, "QUOTE", {"checks": {"QUOTE": "FAIL"}}
         if direction < 0:                      # into long space
             bid, ask = -ask, -bid
         spread = ask - bid
@@ -211,7 +222,9 @@ def make_check(pair: str, direction: int, setup_tier: str, acc: Account, events:
         res["EVENT"] = "FAIL" if event_blocked(pair, t, events, hard_exit) else "PASS"
         med = median_spread(pair, ctx.window, t)
         det["median_spread_20d"] = med
-        res["SPREAD"] = "FAIL" if (med is None or spread > P["P19_spread_mult"] * med) else "PASS"
+        res["SPREAD"] = "FAIL" if (not positive(med) or spread > P["P19_spread_mult"] * med) else "PASS"
+        if not positive(ctx.atr_m15) or not positive(ctx.atr_h1):
+            return False, "STOP_BOUNDS", {"checks": {"STOP_BOUNDS": "FAIL"}}
         # §11A structural stop
         sl = s.sweep_extreme - (spread + P["P13_stop_buffer_atr_m15"] * ctx.atr_m15)
         floor_applied = False
@@ -247,28 +260,37 @@ def make_check(pair: str, direction: int, setup_tier: str, acc: Account, events:
         else:
             tier_risk = P["P21_risk_standard"]
         head = corr_headroom(acc, pair, direction)
-        r_next = min(tier_risk, g0.b_day, g0.b_week, head)
+        # Common conservative monetary base, preserving frozen percentage ceilings.
+        base = min(acc.balance, acc.equity, acc.start_day_equity, acc.start_week_equity)
+        r_next = min(tier_risk, g0.b_day * acc.start_day_equity / base,
+                     g0.b_week * acc.start_week_equity / base, head * acc.start_day_equity / base)
         det.update(tier_risk=tier_risk, b_day=g0.b_day, b_week=g0.b_week, corr_headroom=round(head, 4), r_next=round(r_next, 4))
         if r_next < P["P21_risk_min"]:
-            binding = "CORR" if head == r_next else "BUDGET"
+            binding = "CORR" if head * acc.start_day_equity / base == r_next else "BUDGET"
             res["BUDGET"] = "FAIL" if binding == "BUDGET" else "PASS"
             res["CORR"] = "FAIL" if binding == "CORR" else "PASS"
         else:
             res["BUDGET"] = res["CORR"] = "PASS"
         # §11B units (last)
         _, qccy = split(pair)
-        c = conv(qccy)
+        try:
+            c = timed_conv(qccy, t) if timed_conv is not None else conv(qccy)
+        except (ValueError, TypeError, LookupError, ArithmeticError):
+            c = None
         stop_dist = entry - sl
         units = 0
-        if c and stop_dist > 0 and r_next > 0:
-            max_risk = acc.balance * r_next / 100
+        if not positive(c) or not positive(instr.min_units) or not positive(instr.unit_step) or not positive(stop_dist):
+            return False, "SIZE", {"checks": {"SIZE": "FAIL"}}
+        if r_next > 0:
+            max_risk = base * r_next / 100
             raw = max_risk / (stop_dist * c)
             units = math.floor(raw / instr.unit_step) * instr.unit_step
         actual_risk = units * stop_dist * (c or 0)
         det.update(units=units, risk_money=round(actual_risk, 2),
-                   risk_pct=round(100 * actual_risk / acc.balance, 4) if acc.balance else None,
+                   risk_pct=round(100 * actual_risk / acc.start_day_equity, 4),
+                   risk_base=base,
                    stop_pips=round(stop_dist / pip_size(pair), 1))
-        res["SIZE"] = "PASS" if (units >= instr.min_units and actual_risk <= acc.balance * r_next / 100 + 1e-9) else "FAIL"
+        res["SIZE"] = "PASS" if (units >= instr.min_units and actual_risk <= base * r_next / 100 + 1e-9) else "FAIL"
         res["G0"] = "PASS" if g0.passed else "FAIL"
         det["checks"] = res
         order = ["WINDOW", "EVENT", "SPREAD", "STOP_BOUNDS", "NO_TARGET", "RR", "CHASE", "BUDGET", "CORR", "SIZE", "G0"]

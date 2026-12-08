@@ -183,7 +183,7 @@ def run_one(pair: str, d: date, direction: int, hist: dict[str, Hist], slip_pips
         raise LookupError("no quote")
 
     check = make_check(pair, direction, "A", acc, [], quote, median_spread_from_m5(data), conv_to_eur(data, now),
-                       Instrument())
+                       Instrument(), timed_conv=lambda q,t: conv_to_eur(data,t)(q))
     setups = Engine(pair, d, data[pair].frames(now, direction < 0), check, now).run()
     if slip_pips is None:
         slip_pips = P["P32_slippage_pips"].get(pair, 0.5)
