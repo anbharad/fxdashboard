@@ -644,6 +644,40 @@ class MacroBuild:
     fetches: list
 
 
+def resolve_yield_history(c, now):
+    """Select one complete equivalent history; retain diagnostics for every attempt."""
+    from fxdashboard.source_registry import YIELD_ALTERNATIVES
+    src, fn = Y2_FETCHERS[c]
+    primary = run(f"2Y {c}", src, fn, kind="y2", now=now)
+    attempts = [primary]
+
+    def eligible(f):
+        return (f.ok and len(f.series) >= 21 and
+                f.series.index[-1].date() <= now.tz_convert("UTC").date() and
+                daily_status(f.series.index[-1], now, LAG_BD[c], c) in USABLE)
+
+    # A future observation must not enter the existing scoring path even
+    # when no alternative succeeds.
+    def reject_future(f):
+        if f.ok and f.series.index[-1].date() > now.tz_convert("UTC").date():
+            f.ok, f.status, f.error = False, "INVALID", "Future yield observation"
+
+    reject_future(primary)
+    if eligible(primary):
+        return primary, src, attempts
+    loaders = {"DGS2": us_2y_fred}
+    for spec in YIELD_ALTERNATIVES.get(c, ()):
+        if spec.series not in loaders:
+            continue
+        alt = run(f"2Y {c} fallback", spec.provider, loaders[spec.series], kind="y2", now=now)
+        attempts.append(alt)
+        reject_future(alt)
+        if eligible(alt):
+            alt.notes.append("Primary yield history failed source/history/freshness checks")
+            return alt, spec.provider, attempts
+    return primary, src, attempts
+
+
 def build(now: pd.Timestamp, data_dir: Path) -> MacroBuild:
     """Fetch, validate and grade every macro input. Each audit row carries the data-quality status and whether
     it is scored (`use`); scores and signals are computed elsewhere and only from rows with use=True."""
@@ -681,20 +715,8 @@ def build(now: pd.Timestamp, data_dir: Path) -> MacroBuild:
         else:
             row(c, "F-CB", None, None, "MISSING", "cb_decisions.csv", "no decision on file")
         # F-2Y
-        src, fn = Y2_FETCHERS[c]
-        f = run(f"2Y {c}", src, fn, kind="y2", now=now)
-        fetches.append(f)
-        # Preserve existing business-day freshness and history checks. No
-        # splicing, and never manufacture a publication timestamp for FRED.
-        if c == "USD" and (not f.ok or len(f.series) < 21 or
-                           daily_status(f.series.index[-1], now, LAG_BD[c], c) not in USABLE):
-            from fxdashboard.source_registry import USD_FRED
-            alt = run("2Y USD fallback", USD_FRED.provider, us_2y_fred, kind="y2", now=now)
-            fetches.append(alt)
-            if (alt.ok and len(alt.series) >= 21 and
-                    daily_status(alt.series.index[-1], now, LAG_BD[c], c) in USABLE):
-                alt.notes.append("Primary Treasury series failed history/freshness/source checks")
-                f, src = alt, USD_FRED.provider
+        f, src, attempts = resolve_yield_history(c, now)
+        fetches.extend(attempts)
         if f.ok and len(f.series) >= 21:
             s = f.series
             st_ = daily_status(s.index[-1], now, LAG_BD[c], c)
