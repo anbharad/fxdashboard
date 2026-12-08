@@ -63,6 +63,31 @@ def main():
                          "tail_sample": [line[:300] for line in lines[-12:]]}
     except Exception as exc:
         report["snb"] = {"status": "UNAVAILABLE", "error": type(exc).__name__}
+    try:
+        raw, url, kind = fetch("https://www.abs.gov.au/release-calendar/future-releases")
+        soup = BeautifulSoup(raw, "html.parser")
+        samples = []
+        for tag in soup.select("time, h2, h3, [datetime]"):
+            text = " ".join(tag.stripped_strings)
+            if text or tag.get("datetime"):
+                samples.append({"tag": tag.name, "text": text[:180],
+                                "datetime": tag.get("datetime"),
+                                "parent": " ".join(tag.parent.stripped_strings)[:240]})
+        report["abs"] = {"status": "SCHEMA_REVIEW_REQUIRED", "source": url,
+                         "sha256": sha256(raw).hexdigest(), "samples": samples[:70]}
+    except Exception as exc:
+        report["abs"] = {"status": "UNAVAILABLE", "error": type(exc).__name__}
+    try:
+        raw, url, kind = fetch("https://fred.stlouisfed.org/graph/fredgraph.csv",
+                               {"id": "DGS2", "cosd": (datetime.now(timezone.utc).date()-timedelta(days=90)).isoformat()})
+        rows = list(csv.DictReader(raw.decode("utf-8-sig").splitlines()))
+        dates = [r.get("observation_date") or r.get("DATE") for r in rows if r.get("DGS2") not in (None, "", ".")]
+        latest = max((d for d in dates if d), default=None)
+        report["fred_dgs2"] = {"status": "SCHEMA_REVIEW_REQUIRED", "source": url,
+                               "sha256": sha256(raw).hexdigest(), "latest_observation": latest,
+                               "count": len(dates)}
+    except Exception as exc:
+        report["fred_dgs2"] = {"status": "UNAVAILABLE", "error": type(exc).__name__}
     print(json.dumps(report, indent=2, ensure_ascii=False))
 if __name__ == "__main__":
     main()
