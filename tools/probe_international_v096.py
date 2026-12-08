@@ -1,14 +1,16 @@
 """Diagnostic only: no macro or trading inputs are modified."""
 import json
-from datetime import datetime, timezone
+import re
+import csv
+from datetime import datetime, timezone, timedelta
 from hashlib import sha256
 from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 from fxdashboard.eurostat_calendar import parse
 
-EU = "https://ec.europa.eu/eurostat/web/main/subscribe/ics.format"
-SNB = "https://data.snb.ch/api/cube/rendoblid/data/csv/en"
+EU = "https://ec.europa.eu/eurostat/news/euro-indicators/release-calendar"
+SNB = "https://data.snb.ch/api/cube/rendeiduebd/data/csv/en"
 def fetch(url, params=None):
     with requests.get(url, params=params, timeout=(10, 30), stream=True) as response:
         response.raise_for_status()
@@ -27,7 +29,7 @@ def main():
         raw, url, kind = fetch(EU)
         soup = BeautifulSoup(raw, "html.parser")
         links = sorted({urljoin(url, a["href"]) for a in soup.select("a[href]")
-                        if ".ics" in a["href"].lower() or "ical" in a["href"].lower()})
+                        if re.search(r"\.ics(?:[?#]|$)|(?:/|[?&])ical(?:[/?&=]|$)", a["href"], re.I)})
         scripts = sorted({urljoin(url, s["src"]) for s in soup.select("script[src]")
                           if "calendar" in s["src"].lower() or "subscribe" in s["src"].lower()})
         report["eurostat"] = {"status": "DISCOVERY_ONLY", "source": url, "content_type": kind,
@@ -49,10 +51,14 @@ def main():
     except Exception as exc:
         report["eurostat"] = {"status": "UNAVAILABLE", "error": type(exc).__name__}
     try:
-        raw, url, kind = fetch(SNB, {"fromDate": "2026-11-01"})
+        raw, url, kind = fetch(SNB, {"fromDate": (datetime.now(timezone.utc).date() - timedelta(days=45)).isoformat()})
         lines = raw.decode("utf-8-sig").splitlines()
+        records = list(csv.reader(lines, delimiter=";"))
+        dates = [r[0] for r in records if r and re.fullmatch(r"\d{4}-\d{2}-\d{2}", r[0])]
+        latest = max(dates, default=None)
+        age = (datetime.now(timezone.utc).date() - datetime.fromisoformat(latest).date()).days if latest else None
         report["snb"] = {"status": "SCHEMA_REVIEW_REQUIRED", "source": url, "content_type": kind,
-                         "sha256": sha256(raw).hexdigest(), "line_count": len(lines),
+                         "sha256": sha256(raw).hexdigest(), "line_count": len(lines), "latest_dataset_date": latest, "dataset_age_days": age,
                          "header_sample": [line[:300] for line in lines[:20]],
                          "tail_sample": [line[:300] for line in lines[-12:]]}
     except Exception as exc:
