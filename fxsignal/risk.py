@@ -54,7 +54,47 @@ class Gate0:
         return all(v in ("PASS", "REDUCED") for v in self.checks.values())
 
 
+def account_input_errors(acc: Account) -> list[str]:
+    """Reject malformed account evidence before calculating risk budgets."""
+    from numbers import Real, Integral
+    def finite(x):
+        return isinstance(x, Real) and not isinstance(x, bool) and math.isfinite(x)
+    errors = []
+    for field in ("balance", "equity", "equity_high", "start_day_equity", "start_week_equity"):
+        value = getattr(acc, field)
+        if not finite(value) or value <= 0:
+            errors.append(field)
+    for field in ("realized_today_pct", "realized_week_pct"):
+        if not finite(getattr(acc, field)):
+            errors.append(field)
+    for field in ("losses_today", "trades_today"):
+        value = getattr(acc, field)
+        if not isinstance(value, Integral) or isinstance(value, bool) or value < 0:
+            errors.append(field)
+    if not finite(acc.cost_reserve_pct) or acc.cost_reserve_pct < 0:
+        errors.append("cost_reserve_pct")
+    if not isinstance(acc.dd_reduced_active, bool):
+        errors.append("dd_reduced_active")
+    if not isinstance(acc.open_positions, list):
+        errors.append("open_positions")
+    else:
+        from .params import CURRENCIES
+        for p in acc.open_positions:
+            if not isinstance(p, OpenPosition):
+                errors.append("open_position")
+                continue
+            if (not isinstance(p.pair, str) or p.pair.count("/") != 1
+                    or any(c not in CURRENCIES for c in p.pair.split("/"))
+                    or p.pair.split("/")[0] == p.pair.split("/")[1]
+                    or type(p.direction) is not int or p.direction not in (-1, 1)
+                    or not finite(p.risk_pct) or p.risk_pct < 0):
+                errors.append("open_position")
+    return errors
+
+
 def gate0(acc: Account) -> Gate0:
+    if account_input_errors(acc):
+        return Gate0({"account_inputs": "FAIL"}, 0.0, "HALT", 0.0, 0.0, 0.0)
     dd = 100 * (acc.equity_high - acc.equity) / acc.equity_high if acc.equity_high > 0 else 0.0
     if dd >= P["P25_dd_halt"]:
         regime = "HALT"
@@ -158,6 +198,8 @@ def make_check(pair: str, direction: int, setup_tier: str, acc: Account, events:
         latest = berlin_dt(d, P["P12_latest_order"])
         res: dict[str, str] = {}
         det: dict = {}
+        if not g0.passed and g0.checks.get("account_inputs") == "FAIL":
+            return False, "G0", {"checks": {"G0": "FAIL"}, "account_errors": account_input_errors(acc)}
         bid, ask = quote(t)
         if direction < 0:                      # into long space
             bid, ask = -ask, -bid
