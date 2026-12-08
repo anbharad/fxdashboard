@@ -16,6 +16,7 @@ FEEDS={
 "BoE":("GBP","https://www.bankofengland.co.uk/rss/news"),
 "RBA":("AUD","https://www.rba.gov.au/rss/rss-cb-media-releases.xml"),
 "BoJ":("JPY","https://www.boj.or.jp/en/rss/whatsnew.xml"),
+"SNB":("CHF","https://www.snb.ch/public/rss/en/news"),
 "BIS":("GLOBAL","https://www.bis.org/doclist/all_pressrels.rss"),
 "IMF":("GLOBAL","https://www.imf.org/en/News/RSS"),
 }
