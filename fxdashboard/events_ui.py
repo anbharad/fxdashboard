@@ -38,5 +38,7 @@ def render():
             st.warning("BLS release dates unavailable. BEA releases alone do not constitute a complete US calendar.")
         if any(a.get("publisher")=="ABS" for a in audit):
             st.warning("Australian calendar coverage is partial. ABS times are provisional and must be rechecked before trading; missing events do not indicate a clear trading window.")
+        if any(a.get("publisher")=="Japan Statistics Bureau" for a in audit):
+            st.warning("Japanese statistical coverage is CPI only. Published normal release times are provisional; reconfirm event-specific timing. Missing releases do not establish a clear trading window.")
         st.dataframe(audit,hide_index=True,width="stretch")
         st.dataframe(rows,hide_index=True,width="stretch")

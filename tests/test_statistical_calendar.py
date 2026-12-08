@@ -16,7 +16,7 @@ def test_bls_monthly_list():
 
 
 def test_collector_includes_abs_provisional(monkeypatch):
-    from fxdashboard import abs_calendar, ons_calendar, eurostat_calendar
+    from fxdashboard import abs_calendar, ons_calendar, eurostat_calendar, japan_calendar
     def fail(url):
         raise TimeoutError()
     monkeypatch.setattr(T,"get",fail)
@@ -25,6 +25,7 @@ def test_collector_includes_abs_provisional(monkeypatch):
     monkeypatch.setattr(eurostat_calendar,"collect",lambda *a,**k:([],{"currency":"EUR","status":"NOT_CONNECTED"}))
     row={"currency":"AUD","event":"Labour Force, Australia","release_utc":"2026-12-17T00:30:00+00:00","status":"PROVISIONAL"}
     monkeypatch.setattr(abs_calendar,"collect",lambda *a,**k:([row],{"publisher":"ABS","currency":"AUD","status":"RECEIVED_PROVISIONAL","count":1}))
+    monkeypatch.setattr(japan_calendar,"collect",lambda *a,**k:([],{"currency":"JPY","status":"UNAVAILABLE"}))
     rows,audit=T.collect(NOW)
     assert rows==[row]
     assert [a["status"] for a in audit if a.get("currency")=="AUD"]==["RECEIVED_PROVISIONAL"]
@@ -32,3 +33,17 @@ def test_collector_includes_abs_provisional(monkeypatch):
 def test_unique_keeps_distinct_currencies():
     common={"event":"GDP","release_utc":"2026-12-17T00:30:00+00:00"}
     assert len(T.unique([dict(common,currency="AUD"),dict(common,currency="USD")]))==2
+
+
+def test_collector_includes_japan_provisional(monkeypatch):
+    from fxdashboard import abs_calendar, ons_calendar, eurostat_calendar, japan_calendar
+    def fail(url): raise TimeoutError()
+    monkeypatch.setattr(T,"get",fail)
+    monkeypatch.setattr(T,"bls_fallback",lambda *a:([],[]))
+    for module,ccy in [(abs_calendar,"AUD"),(ons_calendar,"GBP"),(eurostat_calendar,"EUR")]:
+        monkeypatch.setattr(module,"collect",lambda *a,ccy=ccy,**k:([],{"currency":ccy,"status":"UNAVAILABLE"}))
+    row={"currency":"JPY","event":"Japan national CPI","release_utc":"2026-12-17T23:30:00+00:00","status":"PROVISIONAL"}
+    monkeypatch.setattr(japan_calendar,"collect",lambda *a,**k:([row],{"publisher":"Japan Statistics Bureau","currency":"JPY","status":"RECEIVED_PROVISIONAL","count":1}))
+    rows,audit=T.collect(NOW)
+    assert rows==[row]
+    assert [a["status"] for a in audit if a.get("currency")=="JPY"]==["RECEIVED_PROVISIONAL"]

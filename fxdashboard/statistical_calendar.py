@@ -103,5 +103,7 @@ def collect(now=None,days=120):
     out.append(eurostat_collect(now, days, url=os.environ.get("FXDASHBOARD_EUROSTAT_ICS_URL")))
     from fxdashboard.abs_calendar import collect as abs_collect
     out.append(abs_collect(now, days))
-    audit=[a for _,a in out]+[{"currency":c,"status":"NOT_CONNECTED","note":"National statistical calendar not validated"} for c in ("JPY","CHF")]
+    from fxdashboard.japan_calendar import collect as japan_collect
+    out.append(japan_collect(now, days))
+    audit=[a for _,a in out]+[{"currency":c,"status":"NOT_CONNECTED","note":"National statistical calendar not validated"} for c in ("CHF",)]
     return unique([r for rows,_ in out for r in rows]),audit
