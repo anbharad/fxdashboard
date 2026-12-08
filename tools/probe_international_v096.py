@@ -128,6 +128,9 @@ def main():
             "sample":str(payload)[:12000]}
     except Exception as exc:
         report["showmytrades"] = {"status":"UNAVAILABLE","error":type(exc).__name__}
+    from fxdashboard.supplementary_calendar import collect as supplementary_collect
+    rows, audit = supplementary_collect(datetime.now(timezone.utc))
+    report["supplementary_calendar"] = {"audit": audit, "events": rows[:10]}
     print(json.dumps(report, indent=2, ensure_ascii=False))
 if __name__ == "__main__":
     main()
