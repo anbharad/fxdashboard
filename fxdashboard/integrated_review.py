@@ -70,6 +70,7 @@ def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=F
     result["backup"]=out["plan"]["backup"]
     result["plans"]=[asdict(p) for p in out["plan"]["plans"].values()]
     result["signals"]=[{"pair":s["pair"],"technical_status":s["status"],
+        "research_levels":{k:s.get(k) for k in ("direction","entry_ref","sl","tp","rr","stop_pips","entry_grade")},
         "current_quote":current_quote_evidence(s["pair"],quotes,now),
         "review":review(s,account,account_asof,calendar,now,pending_candidate=pending_candidate),
         "execution_permission":"NOT_GRANTED"} for s in out["signals"]]

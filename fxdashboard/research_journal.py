@@ -12,7 +12,7 @@ def persist(db,observed,result,now):
         raise ValueError("Only completed research assessments")
     # Explicit whitelist: no account balance, credentials, raw quotes or actual trades.
     plans=[{"pair":p["pair"],"tier":p.get("tier"),"direction":p.get("direction"),"eligible":p.get("eligible") is True} for p in result["plans"]]
-    signals=[{"pair":p["pair"],"technical_status":p["technical_status"]} for p in result["signals"]]
+    signals=[{"pair":p["pair"],"technical_status":p["technical_status"],"research_levels":p.get("research_levels",{})} for p in result["signals"]]
     body={"format":1,"day":str(berlin_date(observed)),"observed_utc":observed.isoformat(),"parameter_hash":P["_hash"],
           "primary":result.get("primary"),"backup":result.get("backup"),"plans":plans,"signals":signals,
           "status":"RESEARCH_ONLY","execution_permission":"NOT_GRANTED","actual_fill":False}

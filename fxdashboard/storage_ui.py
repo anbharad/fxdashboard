@@ -103,6 +103,8 @@ def render(secret_section):
                 df=pd.DataFrame(result["rows"])
                 st.dataframe(df,hide_index=True,width="stretch")
                 st.download_button("Download performance metrics",df.to_csv(index=False),"forward_performance.csv","text/csv")
+    from fxdashboard.paper_observation_ui import render as render_paper
+    render_paper(dsn,ca)
     kind=st.selectbox("Archive category",sorted(KINDS))
     if st.button("List archived snapshots"):
         try:
