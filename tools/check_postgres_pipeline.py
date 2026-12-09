@@ -73,6 +73,17 @@ def main():
         result=P.load(db)
         assert result["prediction_count"]==3 and len(result["rows"])==9
         assert all(r["matured"]==1 and abs(r["mean_rank_ic"]-1)<1e-10 and r["status"]=="INSUFFICIENT_SAMPLE" for r in result["rows"])
+        # Synthetic macro archive roundtrip; no hosted credentials or live market data.
+        from fxdashboard.macro_archive import persist,restore
+        from fxdashboard.macro_snapshot import Snapshot
+        from fxdashboard.entry_workflow import synthetic_macro
+        t=pd.Timestamp("2026-02-10T05:10:00Z")
+        snap=Snapshot(t,t+pd.Timedelta(minutes=2),synthetic_macro(),[])
+        ident,inserted=persist(db,snap)
+        assert inserted and persist(db,snap)==(ident,False)
+        restored=restore(db.read(ident),t+pd.Timedelta(hours=2))
+        assert restored.macro.currencies["EUR"].y2_change_20d_bp.value==20
+        print("Isolated macro archive PASS: roundtrip and duplicate prevention")
         # Rehearse a real logical backup/restore on the isolated CI server only.
         from tools.check_postgres_recovery import rehearse
         rehearse(db)

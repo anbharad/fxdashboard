@@ -55,7 +55,9 @@ def refresh_universe(client,now,previous):
         for tf in ("M5","M15","H1"):
             old=getattr(previous.get(pair),tf.lower(),None)
             start=now-HISTORY[tf]
-            if old is not None and len(old) and isinstance(old.index,pd.DatetimeIndex) and old.index.tz is not None and old.index[-1]<=now:
+            if old is not None and (not isinstance(old.index,pd.DatetimeIndex) or old.index.tz is None or not old.index.is_unique or not old.index.is_monotonic_increasing or (len(old) and old.index[-1]>now)):
+                old=None
+            if old is not None and len(old):
                 old=old[old.index>=start]
                 if len(old):
                     start=max(start,old.index[-1]-DUR[tf]*2)
