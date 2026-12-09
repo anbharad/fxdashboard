@@ -37,6 +37,8 @@ def render(secret_section):
                     st.session_state.entry_macro_snapshot=capture(macrodata.build,Path(__file__).resolve().parents[1]/"data")
             except Exception as exc:
                 st.error("Macro collection failed: "+type(exc).__name__)
+        from fxdashboard.macro_restore_ui import render as restore_macro
+        restore_macro(secret_section)
         snap=st.session_state.get("entry_macro_snapshot")
         if snap is not None:
             now=pd.Timestamp.now(tz="UTC")
