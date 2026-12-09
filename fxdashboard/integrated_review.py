@@ -10,7 +10,7 @@ from fxsignal.timeutil import berlin_date
 from fxdashboard.macro_snapshot import assess
 from fxdashboard.manual_execution_review import review
 
-def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=False):
+def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=False,*,quotes=None):
     result={"execution_permission":"NOT_GRANTED","signals":[],"plans":[],"status":"BLOCKED"}
     if snapshot is None:
         return dict(result,reasons=["MACRO_NOT_COLLECTED"])
@@ -56,9 +56,12 @@ def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=F
         return dict(result,reasons=["ACCOUNT_EVIDENCE_STALE"])
     if pending_candidate:
         return dict(result,reasons=["OTHER_CANDIDATE_PENDING"])
-    out=evaluate(now,data,macro,list(calendar.events),set(calendar.holidays),account)
+    from fxdashboard.entry_broker import quote_callback,current_quote_evidence
+    quotes=quotes or {}
+    out=evaluate(now,data,macro,list(calendar.events),set(calendar.holidays),account,live_quote=quote_callback(quotes,now))
     result["plans"]=[asdict(p) for p in out["plan"]["plans"].values()]
     result["signals"]=[{"pair":s["pair"],"technical_status":s["status"],
+        "current_quote":current_quote_evidence(s["pair"],quotes,now),
         "review":review(s,account,account_asof,calendar,now,pending_candidate=pending_candidate),
         "execution_permission":"NOT_GRANTED"} for s in out["signals"]]
     result["status"]="RESEARCH_ONLY"

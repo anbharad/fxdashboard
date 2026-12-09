@@ -32,7 +32,7 @@ def parse_calendar(raw,now):
     holidays=frozenset((pd.Timestamp(d).date(),m) for d,m in obj["holidays"])
     return CalendarEvidence(reviewed,until,tuple(obj["currencies"]),tuple(obj["sources"]),obj["reviewer_confirmed"],events,holidays,obj["jpy_intervention"],obj["aud_audit_pass"])
 
-def render():
+def render(secret_section=None,auth="Saved configuration"):
     st.warning("Manual evidence only. No account endpoints, live order submission or independently verified calendar completeness.")
     account=st.text_area("Account evidence JSON (all Account fields)",key="integrated_account")
     account_time=st.text_input("Account observation timestamp (ISO 8601 with timezone)",key="integrated_account_time")
@@ -43,6 +43,17 @@ def render():
         try:
             now=pd.Timestamp.now(tz="UTC")
             a=parse_account(account);cal=parse_calendar(calendar,now)
-            result=workflow(st.session_state.get("entry_macro_snapshot"),st.session_state.get("entry_universe",{}),a,pd.Timestamp(account_time),cal,now,pending)
+            quotes={}
+            if secret_section is not None and not pending and st.session_state.get("entry_universe"):
+                from fxdashboard.entry_broker import configured_client
+                from fxdashboard.capital_stream import collect
+                from fxsignal.connectors.capital import CapitalClient
+                client,env=configured_client(secret_section,CapitalClient,auth)
+                if env!=st.session_state.get("entry_environment"):raise ValueError("Market environment changed; recollect history")
+                quotes=collect(client,list(P["universe_execute"]),lambda:pd.Timestamp.now(tz="UTC"))
+                now=pd.Timestamp.now(tz="UTC")
+            result=workflow(st.session_state.get("entry_macro_snapshot"),st.session_state.get("entry_universe",{}),a,pd.Timestamp(account_time),cal,now,pending,quotes=quotes)
             st.json(result,expanded=False)
-        except (ValueError,TypeError,KeyError,AttributeError) as exc:st.error("Invalid evidence: "+type(exc).__name__)
+        except Exception as exc:
+            from fxdashboard.broker import safe_broker_error
+            st.error("Review unavailable: "+safe_broker_error(exc))

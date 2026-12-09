@@ -14,7 +14,9 @@ def render(secret_section):
     from pathlib import Path
     from fxdashboard.macro_snapshot import capture,assess
     from fxsignal import macrodata
+    from fxdashboard.entry_broker import configured_client
     st.header("Manual Entry Research")
+    auth=st.radio("Market data authentication",["Saved configuration","Plain API-key password","Encrypted API-key password"],key="entry_auth")
     st.warning("DIAGNOSTIC ONLY — no trade authorization. This workspace bypasses daily macro selection and uses an illustrative account. Do not execute from this output.")
     with st.expander("Integrated macro-to-entry workflow — synthetic acceptance"):
         st.caption("Frozen macro scores, pair selection and technical entry states, using a fixed historical test fixture only.")
@@ -58,16 +60,11 @@ def render(secret_section):
             try:st.dataframe(list_evidence(archive),hide_index=True,width="stretch")
             except Exception as exc:st.error("Local archive unavailable: "+type(exc).__name__)
         st.warning("No current macro snapshot is fed into the historical daily plan until point-in-time evidence and remaining gates are validated.")
-    with st.expander("Demo broker instrument acceptance"):
+    with st.expander("Broker instrument acceptance — configured read-only environment"):
         from fxdashboard.broker_metadata import inspect_market
-        if st.button("Check demo broker metadata",key="entry_broker_metadata"):
+        if st.button("Check broker metadata",key="entry_broker_metadata"):
             try:
-                cfg=dict(secret_section("capital"))
-                if "api_key" not in cfg and "com" in cfg:cfg=dict(cfg["com"])
-                validate_credentials(cfg)
-                if cfg.get("demo",True) is not True:raise ValueError("Demo server required")
-                client=CapitalClient(cfg["api_key"],cfg["identifier"],cfg["password"],demo=True)
-                client.login(encrypted=cfg.get("encrypted",False))
+                client,environment=configured_client(secret_section,CapitalClient,auth)
                 rows=[]
                 for pair in P["universe_execute"]:
                     try:rows.append(inspect_market(client,pair,pd.Timestamp.now(tz="UTC")))
@@ -76,23 +73,21 @@ def render(secret_section):
             except Exception as exc:st.error(safe_broker_error(exc))
         st.caption("Broker dealing-rule units are not automatically mapped to strategy position units.")
     with st.expander("Integrated actual-data research — account and calendar evidence"):
-        st.caption("Demo broker only. Seven-pair history retrieval may be slow. No execution permission.")
-        if st.button("Collect full demo market universe",key="entry_universe_capture"):
+        st.caption("Configured demo or explicitly authorised live read-only market data. Seven-pair history retrieval may be slow. No execution permission.")
+        if st.button("Collect full market universe",key="entry_universe_capture"):
             previous=st.session_state.pop("entry_universe",{})
+            previous_env=st.session_state.pop("entry_environment",None)
+            st.session_state.pop("entry_quotes",None)
             try:
                 from fxdashboard.entry_market import refresh_universe
-                cfg=dict(secret_section("capital"))
-                if "api_key" not in cfg and "com" in cfg:cfg=dict(cfg["com"])
-                validate_credentials(cfg)
-                if cfg.get("demo",True) is not True:raise ValueError("Demo server required")
-                client=CapitalClient(cfg["api_key"],cfg["identifier"],cfg["password"],demo=True)
-                client.login(encrypted=cfg.get("encrypted",False))
-                with st.spinner("Reading or refreshing demo history for seven pairs"):
-                    st.session_state.entry_universe=refresh_universe(client,pd.Timestamp.now(tz="UTC"),previous)
+                client,environment=configured_client(secret_section,CapitalClient,auth)
+                with st.spinner("Reading or refreshing market history for seven pairs"):
+                    st.session_state.entry_universe=refresh_universe(client,pd.Timestamp.now(tz="UTC"),previous if previous_env==environment else {})
+                st.session_state.entry_environment=environment
             except Exception as exc:st.error(safe_broker_error(exc))
         from fxdashboard.integrated_review_ui import render as render_review
-        render_review()
-    mode=st.radio("Entry data",["Synthetic historical example","Capital.com demo market (read-only)"],key="entry_mode")
+        render_review(secret_section,auth)
+    mode=st.radio("Entry data",["Synthetic historical example","Capital.com configured market (read-only)"],key="entry_mode")
     pair=st.selectbox("Entry research pair",list(P["universe_execute"]),key="entry_pair")
     direction=st.radio("Research direction",["LONG","SHORT"],key="entry_direction")
     if st.button("Evaluate diagnostic setup",key="entry_evaluate"):
@@ -101,14 +96,9 @@ def render(secret_section):
                 now=berlin_dt(pd.Timestamp("2026-02-10").date(),"15:00")+pd.Timedelta(seconds=30)
                 data=demo_data()
             else:
-                cfg=dict(secret_section("capital"))
-                if "api_key" not in cfg and "com" in cfg:cfg=dict(cfg["com"])
-                validate_credentials(cfg)
-                if cfg.get("demo",True) is not True:raise ValueError("This research workspace requires demo server")
-                client=CapitalClient(cfg["api_key"],cfg["identifier"],cfg["password"],demo=True)
-                client.login(encrypted=cfg.get("encrypted",False))
+                client,environment=configured_client(secret_section,CapitalClient,auth)
                 now=pd.Timestamp.now(tz="UTC")
-                with st.spinner("Reading demo broker M5/M15/H1 history"):
+                with st.spinner("Reading broker M5/M15/H1 history"):
                     data=collect(client,pair,now)
                 if pd.Timestamp.now(tz="UTC")-now>pd.Timedelta(minutes=2):
                     st.warning("History collection exceeded two minutes; result is historical diagnostic only.")
