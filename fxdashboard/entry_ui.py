@@ -56,6 +56,23 @@ def render(secret_section):
             try:st.dataframe(list_evidence(archive),hide_index=True,width="stretch")
             except Exception as exc:st.error("Local archive unavailable: "+type(exc).__name__)
         st.warning("No current macro snapshot is fed into the historical daily plan until point-in-time evidence and remaining gates are validated.")
+    with st.expander("Demo broker instrument acceptance"):
+        from fxdashboard.broker_metadata import inspect_market
+        if st.button("Check demo broker metadata",key="entry_broker_metadata"):
+            try:
+                cfg=dict(secret_section("capital"))
+                if "api_key" not in cfg and "com" in cfg:cfg=dict(cfg["com"])
+                validate_credentials(cfg)
+                if cfg.get("demo",True) is not True:raise ValueError("Demo server required")
+                client=CapitalClient(cfg["api_key"],cfg["identifier"],cfg["password"],demo=True)
+                client.login(encrypted=cfg.get("encrypted",False))
+                rows=[]
+                for pair in P["universe_execute"]:
+                    try:rows.append(inspect_market(client,pair,pd.Timestamp.now(tz="UTC")))
+                    except Exception as exc:rows.append({"pair":pair,"status":"UNAVAILABLE","error":type(exc).__name__})
+                st.json(rows,expanded=False)
+            except Exception as exc:st.error(safe_broker_error(exc))
+        st.caption("Broker dealing-rule units are not automatically mapped to strategy position units.")
     with st.expander("Integrated actual-data research — account and calendar evidence"):
         st.caption("Demo broker only. Seven-pair history retrieval may be slow. No execution permission.")
         if st.button("Collect full demo market universe",key="entry_universe_capture"):
