@@ -4,10 +4,14 @@ import streamlit as st
 from fxdashboard import economic_data as E, reliability as Q
 def render():
     st.header("Economic data intelligence")
+    with st.expander("Swiss two-year yield — alternative source research"):
+        from fxdashboard.chf_yield_ui import render as render_chf_review
+        render_chf_review()
     st.caption("US employment, unemployment, CPI and real GDP; OECD unemployment series for EUR, GBP, JPY, CHF and AUD via FRED. Monthly OECD 10-year government yields and same-period differentials. Latest retrieved vintages, not first-release or consensus data.")
     if st.button("Refresh economic series"):
         with st.spinner("Reading public economic sources"):
             st.session_state.economic_series=E.collect()
+            st.session_state.economic_series_collected_utc=datetime.now(timezone.utc).isoformat()
     rows,audit=st.session_state.get("economic_series",([],[]))
     st.dataframe(audit,hide_index=True,width="stretch")
     if not rows:

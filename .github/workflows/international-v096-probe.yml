@@ -1,0 +1,26 @@
+name: International v0.9.6 source diagnostics
+on:
+  push:
+    branches: ['feature/international-v096']
+    paths:
+      - 'tools/probe_international_v096.py'
+      - 'fxdashboard/eurostat_calendar.py'
+      - '.github/workflows/international-v096-probe.yml'
+  workflow_dispatch:
+concurrency:
+  group: international-v096-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt matplotlib
+      - name: Probe public sources (diagnostic only)
+        run: python -m tools.probe_international_v096

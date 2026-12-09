@@ -1,0 +1,26 @@
+name: Pre-cutoff macro evidence
+on:
+  schedule:
+    - cron: '5,20 4,5 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fx-macro-evidence
+  cancel-in-progress: false
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/main' && vars.FX_MACRO_CAPTURE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      FX_MACRO_CAPTURE_ENABLED: ${{ vars.FX_MACRO_CAPTURE_ENABLED }}
+      FX_STORAGE_DSN: ${{ secrets.FX_STORAGE_DSN }}
+      FX_STORAGE_CA_CERT: ${{ secrets.FX_STORAGE_CA_CERT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python tools/run_macro_capture.py

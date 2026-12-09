@@ -1,5 +1,6 @@
 """Public headlines workspace, no paid requests or sentiment inference."""
 import pandas as pd
+from datetime import datetime, timezone
 import streamlit as st
 from fxdashboard import news as N
 def render():
@@ -8,6 +9,7 @@ def render():
     if st.button("Refresh public news feeds"):
         with st.spinner("Reading official feeds"):
             st.session_state.official_news=N.collect()
+            st.session_state.official_news_collected_utc=datetime.now(timezone.utc).isoformat()
     rows,audit=st.session_state.get("official_news",([],[]))
     st.dataframe(audit,hide_index=True,width="stretch")
     if not rows:

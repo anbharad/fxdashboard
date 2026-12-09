@@ -100,7 +100,15 @@ class CapitalClient:
 
     def quote(self, pair: str) -> tuple[float, float, pd.Timestamp]:
         snap = self.market(pair)["snapshot"]
-        return float(snap["bid"]), float(snap["offer"]), pd.Timestamp.now(tz="UTC")
+        # A retrieval timestamp is not an exchange/provider observation timestamp.
+        observed = snap.get("updateTimeUTC")
+        if not isinstance(observed, str) or "T" not in observed:
+            raise ValueError("Full UTC market observation timestamp unavailable")
+        t = pd.Timestamp(observed)
+        t = t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
+        if pd.isna(t):
+            raise ValueError("Invalid market observation timestamp")
+        return float(snap["bid"]), float(snap["offer"]), t
 
     def candles(self, pair: str, tf: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
         """Mid OHLC plus bid_open/ask_open, indexed by candle open time UTC (snapshotTimeUTC).

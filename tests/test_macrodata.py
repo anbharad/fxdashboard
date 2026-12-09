@@ -124,6 +124,7 @@ def test_failed_fetch_is_missing_not_zero(monkeypatch, tmp_path):
         monkeypatch.setitem(md.CPI_FETCHERS, c, (md.CPI_FETCHERS[c][0], boom))
     monkeypatch.setattr(md, "cot", lambda c: boom())
     monkeypatch.setattr(md, "vix", boom)
+    monkeypatch.setattr(md, "us_2y_fred", boom)
     mb = md.build(pd.Timestamp("2026-12-07 05:45", tz="UTC"), tmp_path)
     assert mb.vix_close is None
     assert all(x.y2_change_20d_bp is None for x in mb.currencies.values())

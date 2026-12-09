@@ -30,6 +30,11 @@ def currency_bundle(now,source,model,weights,effective,omitted,price_as_of,table
 
 def candidates(state):
     out={}
+    snap=state.get("entry_macro_snapshot")
+    if snap is not None:
+        from fxdashboard.macro_archive import payload
+        try:out["entry_macro_snapshot"]={"asof_utc":stamp(snap.completed),"payload":payload(snap)}
+        except (ValueError,TypeError):pass
     rows,audit=state.get("economic_series",([],[]))
     if rows:out["macro_observations"]=envelope(max(r["retrieved_utc"] for r in rows),{"rows":rows,"audit":audit})
     rows,audit=state.get("official_news",([],[]))

@@ -1,3 +1,21 @@
+# FX Dashboard — v0.9.6 Research Edition
+
+The existing Streamlit intelligence application uses `dashboard.py` as its entry point. Research only; no order submission or execution authorization. The frozen v11.1 strategy remains unchanged.
+
+## Existing deployment
+
+Keep the existing Streamlit application, protected PostgreSQL archive and GitHub Actions. No new service is required. Review the [release acceptance checklist](docs/architecture/V096_RELEASE_READINESS.md) before merging or enabling additional scheduled collection. The new macro capture workflow is disabled unless explicitly enabled by FX_MACRO_CAPTURE_ENABLED. Never put credentials in the repository.
+
+Run locally for development only:
+```bash
+pip install -r requirements.txt
+streamlit run dashboard.py
+```
+
+The Manual Entry Research and Release Acceptance workspaces distinguish synthetic fixtures, actual read-only demo observations and unresolved external acceptance requirements. Missing or partial macro and calendar coverage does not establish a safe trading window. Broker sizing remains unverified. No forward profitability claim is made.
+
+## Legacy engine development notes
+
 # fxsignal: v11.1 LS-FVG manual-signal app
 
 An on-demand signal app for the v11.1 Master Daily Trading Sheet (Manual Signals Merged).

@@ -16,7 +16,7 @@ from .engine import TERMINAL, Engine
 from .levels import DayFrames
 from .macro import CurrencyInputs, Obs, pair_score, score_currency, vix_regime
 from .params import CURRENCIES, P, split
-from .risk import Account, Event, Instrument, gate0, hard_skips, make_check
+from .risk import Account, Event, Instrument, gate0, hard_skips, make_check, positive
 from .timeutil import berlin_date, berlin_dt
 
 USD_PAIRS = ["EUR/USD", "GBP/USD", "AUD/USD", "USD/JPY", "USD/CHF"]
@@ -158,7 +158,10 @@ def conv_to_eur(data: dict[str, PairData], t: pd.Timestamp) -> Callable:
     def last(pair):
         m5 = with_close_time(data[pair].m5, "M5")
         m5 = m5[m5["close_time"] <= t]
-        return float(m5["close"].iloc[-1]) if len(m5) else None
+        if not len(m5) or t - m5["close_time"].iloc[-1] > pd.Timedelta(minutes=5):
+            return None
+        value = float(m5["close"].iloc[-1])
+        return value if positive(value) else None
 
     def conv(qccy: str):
         eurusd = last("EUR/USD") if "EUR/USD" in data else None
@@ -179,6 +182,21 @@ def conv_to_eur(data: dict[str, PairData], t: pd.Timestamp) -> Callable:
     return conv
 
 
+def execution_quote(data, pair, t, now, live_quote=None):
+    """Historical candle-open quotes must match entry time; live fallback is time-bound."""
+    m5 = data[pair].m5
+    if t in m5.index and {"bid_open","ask_open"}.issubset(m5.columns):
+        row=m5.loc[t]
+        return float(row["bid_open"]),float(row["ask_open"])
+    if live_quote is None or not pd.Timedelta(0)<=now-t<=pd.Timedelta(seconds=60):
+        raise LookupError("No entry-time quote")
+    bid,ask,observed=live_quote(pair)
+    observed=pd.Timestamp(observed)
+    if observed.tzinfo is None or not t-pd.Timedelta(seconds=60)<=observed<=t:
+        raise ValueError("Quote timestamp outside entry-time interval")
+    return bid,ask
+
+
 def evaluate(now: pd.Timestamp, data: dict[str, PairData], macro: MacroInputs, events: list[Event],
              holidays: set, account: Account, live_quote: Optional[Callable] = None,
              instruments: Optional[dict] = None) -> dict:
@@ -197,20 +215,17 @@ def evaluate(now: pd.Timestamp, data: dict[str, PairData], macro: MacroInputs, e
         short = pp.direction < 0
 
         def quote(t, pair=pair):
-            m5 = data[pair].m5
-            if t in m5.index and "bid_open" in m5:
-                r = m5.loc[t]
-                return float(r["bid_open"]), float(r["ask_open"])
-            if live_quote:
-                b, a, _ = live_quote(pair)
-                return b, a
-            raise LookupError("no quote")
+            return execution_quote(data,pair,t,now,live_quote)
 
         check = make_check(pair, pp.direction, pp.tier, account, events, quote, med, conv_to_eur(data, now),
-                           (instruments or {}).get(pair, Instrument()))
+                           (instruments or {}).get(pair, Instrument()), timed_conv=lambda q,t: conv_to_eur(data,t)(q))
         eng = Engine(pair, d, data[pair].frames(now, short), check, now)
         setups = eng.run()
         out["signals"].append(report(role, pp, setups, short, now, plan))
+    # These are independent research candidates, not simultaneous permissions.
+    for candidate in out["signals"]:
+        candidate["execution_permission"] = "NOT_GRANTED"
+        candidate["execution_note"] = "Independent research candidate; refresh account, calendar and quote evidence before any manual paper action."
     return out
 
 
@@ -222,17 +237,10 @@ def inspect(pair: str, direction: int, now: pd.Timestamp, data: dict[str, PairDa
     short = direction < 0
 
     def quote(t):
-        m5 = data[pair].m5
-        if t in m5.index and "bid_open" in m5:
-            r = m5.loc[t]
-            return float(r["bid_open"]), float(r["ask_open"])
-        if live_quote:
-            b, a, _ = live_quote(pair)
-            return b, a
-        raise LookupError("no quote")
+        return execution_quote(data,pair,t,now,live_quote)
 
     check = make_check(pair, direction, setup_tier, account, events, quote, median_spread_from_m5(data),
-                       conv_to_eur(data, now), instrument or Instrument())
+                       conv_to_eur(data, now), instrument or Instrument(), timed_conv=lambda q,t: conv_to_eur(data,t)(q))
     setups = Engine(pair, d, data[pair].frames(now, short), check, now).run()
     pp = PairPlan(pair, "Inspect", direction=direction, tier=setup_tier)
     rep = report("inspect", pp, setups, short, now, {})
