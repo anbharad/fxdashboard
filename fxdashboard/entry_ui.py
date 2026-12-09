@@ -13,6 +13,18 @@ from fxdashboard.entry_market import collect
 def render(secret_section):
     st.header("Manual Entry Research")
     st.warning("DIAGNOSTIC ONLY — no trade authorization. This workspace bypasses daily macro selection and uses an illustrative account. Do not execute from this output.")
+    with st.expander("Integrated macro-to-entry workflow — synthetic acceptance"):
+        st.caption("Frozen macro scores, pair selection and technical entry states, using a fixed historical test fixture only.")
+        if st.button("Run integrated synthetic workflow",key="entry_integrated_demo"):
+            from fxdashboard.entry_workflow import demo_workflow
+            try:
+                result=demo_workflow()
+                st.write({"Primary":result["primary"],"Backup":result["backup"],"Mode":result["mode"]})
+                st.dataframe(result["plans"],hide_index=True,width="stretch")
+                st.json(result["signals"],expanded=False)
+                st.error("Final review: BLOCKED — synthetic data only; no execution permission.")
+            except Exception as exc:
+                st.error("Integrated research failed: "+type(exc).__name__)
     mode=st.radio("Entry data",["Synthetic historical example","Capital.com demo market (read-only)"],key="entry_mode")
     pair=st.selectbox("Entry research pair",list(P["universe_execute"]),key="entry_pair")
     direction=st.radio("Research direction",["LONG","SHORT"],key="entry_direction")

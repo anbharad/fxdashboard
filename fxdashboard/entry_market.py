@@ -17,7 +17,7 @@ def validate_frame(frame,tf,now):
     if (f.ask_open<=f.bid_open).any() or (f.high<f[["open","close","low"]].max(axis=1)).any() or (f.low>f[["open","close","high"]].min(axis=1)).any():
         raise ValueError("Invalid OHLC or spread")
     if (f.index>now).any():raise ValueError("Future candle")
-    if ((f.index.asi8 % DUR[tf].value)!=0).any():raise ValueError("Misaligned candle")
+    if ((f.index.as_unit("ns").asi8 % DUR[tf].value)!=0).any():raise ValueError("Misaligned candle")
     closed=f[f.index+DUR[tf]<=now]
     if len(closed)<21 or now-(closed.index[-1]+DUR[tf])>DUR[tf]*2:
         raise ValueError("Insufficient or stale completed candles")
