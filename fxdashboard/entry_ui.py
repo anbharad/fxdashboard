@@ -78,17 +78,17 @@ def render(secret_section):
     with st.expander("Integrated actual-data research — account and calendar evidence"):
         st.caption("Demo broker only. Seven-pair history retrieval may be slow. No execution permission.")
         if st.button("Collect full demo market universe",key="entry_universe_capture"):
-            st.session_state.pop("entry_universe",None)
+            previous=st.session_state.pop("entry_universe",{})
             try:
-                from fxdashboard.entry_market import collect_universe
+                from fxdashboard.entry_market import refresh_universe
                 cfg=dict(secret_section("capital"))
                 if "api_key" not in cfg and "com" in cfg:cfg=dict(cfg["com"])
                 validate_credentials(cfg)
                 if cfg.get("demo",True) is not True:raise ValueError("Demo server required")
                 client=CapitalClient(cfg["api_key"],cfg["identifier"],cfg["password"],demo=True)
                 client.login(encrypted=cfg.get("encrypted",False))
-                with st.spinner("Reading demo history for seven pairs"):
-                    st.session_state.entry_universe=collect_universe(client,pd.Timestamp.now(tz="UTC"))
+                with st.spinner("Reading or refreshing demo history for seven pairs"):
+                    st.session_state.entry_universe=refresh_universe(client,pd.Timestamp.now(tz="UTC"),previous)
             except Exception as exc:st.error(safe_broker_error(exc))
         from fxdashboard.integrated_review_ui import render as render_review
         render_review()

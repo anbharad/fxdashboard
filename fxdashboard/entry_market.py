@@ -40,3 +40,28 @@ def collect_universe(client,now):
     for pair in (*P["universe_execute"],"AUD/USD"):
         data[pair]=PairData(*(validate_frame(client.candles(pair,tf,now-HISTORY[tf],now),tf,now) for tf in ("M5","M15","H1")))
     return data
+
+def validate_universe(data,now):
+    for pair in (*P["universe_execute"],"AUD/USD"):
+        if pair not in data:raise ValueError("Missing market universe")
+        for tf in ("M5","M15","H1"):
+            validate_frame(getattr(data[pair],tf.lower()),tf,now)
+
+def refresh_universe(client,now,previous):
+    """Reuse only validated session-local history; re-fetch overlapping recent candles."""
+    out={}
+    for pair in (*P["universe_execute"],"AUD/USD"):
+        frames=[]
+        for tf in ("M5","M15","H1"):
+            old=getattr(previous.get(pair),tf.lower(),None)
+            start=now-HISTORY[tf]
+            if old is not None and len(old) and isinstance(old.index,pd.DatetimeIndex) and old.index.tz is not None and old.index[-1]<=now:
+                old=old[old.index>=start]
+                if len(old):
+                    start=max(start,old.index[-1]-DUR[tf]*2)
+            fresh=client.candles(pair,tf,start,now)
+            if old is not None and len(old):
+                fresh=pd.concat([old[old.index<start],fresh])
+            frames.append(validate_frame(fresh,tf,now))
+        out[pair]=PairData(*frames)
+    return out

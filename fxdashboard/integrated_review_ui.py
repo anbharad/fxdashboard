@@ -25,8 +25,8 @@ def parse_calendar(raw,now):
     events=tuple(Event(e["currency"],e["kind"],pd.Timestamp(e["time_utc"])) for e in obj["events"])
     if any(e.currency not in CURRENCIES or e.kind not in ("CB","CPI","LABOUR","GDP") or e.time_utc.tzinfo is None for e in events):
         raise ValueError("Invalid calendar event")
-    if set(obj["currencies"])!=set(CURRENCIES) or not obj["sources"] or not all(isinstance(s,str) and s.startswith("https://") for s in obj["sources"]):
-        raise ValueError("Explicit all-currency source coverage required")
+    if not set(obj["currencies"]).issubset(CURRENCIES) or not obj["currencies"] or not obj["sources"] or not all(isinstance(s,str) and s.startswith("https://") for s in obj["sources"]):
+        raise ValueError("Explicit currency source coverage required")
     if any(type(obj[x]) is not bool for x in ("reviewer_confirmed","jpy_intervention","aud_audit_pass")):
         raise ValueError("Explicit boolean attestations required")
     holidays=frozenset((pd.Timestamp(d).date(),m) for d,m in obj["holidays"])

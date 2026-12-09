@@ -19,12 +19,14 @@ def inspect_market(client,pair,now):
         result["quote_observed_utc"]=t.isoformat()
     except (ValueError,TypeError,KeyError,OverflowError):checks["quote"]="FAIL"
     checks["market_status"]="PASS" if snap.get("marketStatus")=="TRADEABLE" else "UNVERIFIED"
-    for field in ("minDealSize","maxDealSize","minStepDistance"):
+    for field in ("minDealSize","maxDealSize","minStepDistance","minStopOrProfitDistance","maxStopOrProfitDistance","minGuaranteedStopDistance"):
         item=rules.get(field,{})
         value=item.get("value") if isinstance(item,dict) else None
         unit=item.get("unit") if isinstance(item,dict) else None
         result[field]={"value":value if positive(value) else None,"unit":unit if isinstance(unit,str) else None}
     result["instrument_type"]=instrument.get("type")
+    result["contract_size"]=instrument.get("lotSize") if positive(instrument.get("lotSize")) else None
+    result["epic"]=instrument.get("epic")
     checks["size_mapping"]="UNVERIFIED"
     result["status"]="REVIEW_REQUIRED"
     return result

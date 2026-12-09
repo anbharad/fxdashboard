@@ -2,7 +2,7 @@
 from copy import deepcopy
 from dataclasses import asdict
 import pandas as pd
-from fxsignal.params import P,CURRENCIES
+from fxsignal.params import P,CURRENCIES,split
 from fxsignal.macro import CurrencyInputs
 from fxsignal.risk import Account,account_input_errors,gate0
 from fxsignal.signal import evaluate
@@ -25,6 +25,9 @@ def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=F
     required=set(P["universe_execute"])|{"AUD/USD"}
     if not required.issubset(data):
         return dict(result,reasons=["MARKET_UNIVERSE_INCOMPLETE"])
+    from fxdashboard.entry_market import validate_universe
+    try:validate_universe(data,now)
+    except (ValueError,TypeError,AttributeError):return dict(result,reasons=["MARKET_DATA_STALE_OR_INVALID"])
     macro=deepcopy(snapshot.macro)
     for c in evidence["currency_blockers"]:
         macro.currencies[c]=CurrencyInputs()
@@ -36,8 +39,18 @@ def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=F
         or not aware(calendar.reviewed_at) or not aware(calendar.covered_until)
         or not pd.Timedelta(0)<=now-calendar.reviewed_at<=pd.Timedelta(minutes=30)
         or calendar.covered_until<berlin_dt(berlin_date(now),P["P12_hard_exit"])
-        or not set(CURRENCIES).issubset(calendar.currencies)
+        or not set(calendar.currencies).issubset(CURRENCIES)
+        or not calendar.currencies
         or not calendar.sources):
+        return dict(result,reasons=["CALENDAR_COVERAGE_UNVERIFIED"])
+    from fxdashboard.calendar_coverage import restrictions
+    coverage=restrictions(calendar,now)
+    result["calendar_coverage"]=coverage
+    # Mask uncovered currency factors before primary/backup selection; no empty-calendar pass.
+    for c in set(CURRENCIES)-set(calendar.currencies):
+        macro.currencies[c]=CurrencyInputs()
+        macro.y2_change_5d_bp[c]=None
+    if not any(row["status"]=="ATTESTED_RESEARCH_ONLY" for row in coverage):
         return dict(result,reasons=["CALENDAR_COVERAGE_UNVERIFIED"])
     if not aware(account_asof) or not pd.Timedelta(0)<=now-account_asof<=pd.Timedelta(seconds=60):
         return dict(result,reasons=["ACCOUNT_EVIDENCE_STALE"])
