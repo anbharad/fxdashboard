@@ -1,0 +1,3 @@
+# v0.9.7 operational acceptance correction
+
+Hosted v0.9.6 screenshot supplied by operator, 2026-12-09 15:03 UTC: archive read PASS, broker ValueError, no pair rows. Operator confirmed demo=false. Existing acceptance rejected live mode even when read-only explicitly allowed. Corrected to use configured environment after existing credential validation, keep separate demo/live quote checks, show safe diagnostics and permit authentication selection. No order routes or scheduler changes. Hosted live test remains outstanding; demo acceptance and quantity mapping remain separate. Existing PostgreSQL and Streamlit retained.
