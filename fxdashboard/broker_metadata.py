@@ -1,7 +1,15 @@
 """Read-only broker metadata and market observation diagnostic; no unit conversion assumptions."""
 import pandas as pd
+import re
 from fxsignal.risk import positive
 from fxsignal.params import P
+
+def timestamp_shape(value):
+    if value is None:return "MISSING"
+    if not isinstance(value,str):return "NON_STRING"
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?",value):return "FULL_DATETIME"
+    if re.fullmatch(r"\d{2}:\d{2}:\d{2}(?:\.\d+)?",value):return "TIME_ONLY"
+    return "OTHER"
 
 def inspect_market(client,pair,now):
     if pair not in P["universe_execute"] or now.tzinfo is None:raise ValueError("Invalid pair or clock")
@@ -9,15 +17,35 @@ def inspect_market(client,pair,now):
     m=client.market(pair)
     snap=m.get("snapshot",{});rules=m.get("dealingRules",{});instrument=m.get("instrument",{})
     checks=result["checks"]
+    # Report the precise reason without exposing raw payloads or substituting receipt time.
+    raw=snap.get("updateTimeUTC")
+    legacy=snap.get("updateTime")
+    result["timestamp_fields"]={"updateTimeUTC":timestamp_shape(raw),"updateTime":timestamp_shape(legacy)}
+    checks["quote"]="FAIL"
+    reason="UTC_TIMESTAMP_MISSING"
     try:
         bid=float(snap["bid"]);ask=float(snap["offer"])
-        raw=snap["updateTimeUTC"]
-        if not isinstance(raw,str) or "T" not in raw:raise ValueError()
-        t=pd.Timestamp(raw)
-        t=t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
-        checks["quote"]="PASS" if positive(bid) and positive(ask) and ask>bid and pd.Timedelta(0)<=now-t<=pd.Timedelta(seconds=60) else "FAIL"
-        result["quote_observed_utc"]=t.isoformat()
-    except (ValueError,TypeError,KeyError,OverflowError):checks["quote"]="FAIL"
+        if isinstance(snap["bid"],bool) or isinstance(snap["offer"],bool) or not positive(bid) or not positive(ask) or ask<=bid:
+            reason="INVALID_BID_ASK"
+        elif raw is None:reason="UTC_TIMESTAMP_MISSING"
+        elif timestamp_shape(raw)!="FULL_DATETIME":reason="UTC_TIMESTAMP_FORMAT"
+        else:
+            reason="UTC_TIMESTAMP_INVALID"
+            t=pd.Timestamp(raw)
+            t=t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
+            if pd.isna(t):raise ValueError("Invalid timestamp")
+            age=(now-t).total_seconds()
+            result["quote_observed_utc"]=t.isoformat()
+            result["quote_age_seconds"]=round(age,3)
+            if age<0:reason="FUTURE_TIMESTAMP"
+            elif age>60:reason="STALE_QUOTE"
+            else:
+                checks["quote"]="PASS"
+                reason="VALID"
+    except (ValueError,TypeError,KeyError,OverflowError):
+        if "bid" not in snap or "offer" not in snap:reason="BID_ASK_MISSING"
+        elif reason=="UTC_TIMESTAMP_MISSING":reason="INVALID_BID_ASK"
+    result["quote_reason"]=reason
     checks["market_status"]="PASS" if snap.get("marketStatus")=="TRADEABLE" else "UNVERIFIED"
     for field in ("minDealSize","maxDealSize","minStepDistance","minStopOrProfitDistance","maxStopOrProfitDistance","minGuaranteedStopDistance"):
         item=rules.get(field,{})
