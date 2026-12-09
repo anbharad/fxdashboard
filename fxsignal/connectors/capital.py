@@ -42,6 +42,7 @@ class CapitalClient:
         self.cst: Optional[str] = None
         self.token: Optional[str] = None
         self._last = 0.0
+        self._encrypted_login = False
 
     # ------------------------------------------------------------ transport
     def _allowed(self, method: str, path: str) -> bool:
@@ -51,20 +52,23 @@ class CapitalClient:
         return False
 
     def _request(self, method: str, path: str, **kw) -> requests.Response:
-        if not self._allowed(method, path):
+        if any(x in path for x in ('..', '%', '?', '#', '\\')) or not self._allowed(method, path):
             raise OrderEndpointBlocked(f"{method} {path} is not on the read-only allowlist")
         wait = 0.12 - (time.time() - self._last)     # stay under 10 req/s
         if wait > 0:
             time.sleep(wait)
-        headers = kw.pop("headers", {})
+        headers = dict(kw.pop("headers", {}))
+        kw["allow_redirects"] = False
         if self.cst:
             headers.update({"CST": self.cst, "X-SECURITY-TOKEN": self.token})
         r = requests.request(method, self.base + path, headers=headers, timeout=self.timeout, **kw)
         self._last = time.time()
         if r.status_code == 401 and path != "/api/v1/session":
-            self.login()
+            self.login(encrypted=self._encrypted_login)
             headers.update({"CST": self.cst, "X-SECURITY-TOKEN": self.token})
             r = requests.request(method, self.base + path, headers=headers, timeout=self.timeout, **kw)
+        if 300 <= r.status_code < 400:
+            raise OrderEndpointBlocked("Broker redirect refused")
         if r.status_code >= 400:
             # Capital.com puts the reason in the body, e.g. {"errorCode": "error.invalid.api.key"}
             raise requests.HTTPError(f"{r.status_code} on {method} {path}: {r.text[:200]}", response=r)
@@ -76,6 +80,7 @@ class CapitalClient:
                           headers={"X-CAP-API-KEY": self.api_key, "Content-Type": "application/json"},
                           json={"identifier": self.identifier, "password": pw, "encryptedPassword": encrypted})
         self.cst, self.token = r.headers["CST"], r.headers["X-SECURITY-TOKEN"]
+        self._encrypted_login = encrypted
 
     def encryption_key(self) -> dict:
         """Needs only the API key: a 200 here proves the key itself is valid."""
@@ -139,7 +144,7 @@ class CapitalClient:
                 raise
             for p in data.get("prices", []):
                 rows.append({
-                    "time": pd.Timestamp(p["snapshotTimeUTC"], tz="UTC"),
+                    "time": pd.to_datetime(p["snapshotTimeUTC"], utc=True),
                     "bid_open": p["openPrice"]["bid"], "ask_open": p["openPrice"]["ask"],
                     "open": (p["openPrice"]["bid"] + p["openPrice"]["ask"]) / 2,
                     "high": (p["highPrice"]["bid"] + p["highPrice"]["ask"]) / 2,

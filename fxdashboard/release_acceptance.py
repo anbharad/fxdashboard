@@ -28,6 +28,8 @@ def broker_probe(config,client_factory,clock):
         except Exception as exc:
             for r in rows:
                 if r["pair"] in missing:r["streaming_status"]="UNAVAILABLE: "+type(exc).__name__
+    from fxdashboard.broker_constraints import constraints
+    for row in rows:row["quantity_review"]=constraints(row)
     return rows
 
 def assess(broker_rows,storage,macro_present):

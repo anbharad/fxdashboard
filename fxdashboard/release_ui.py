@@ -22,6 +22,7 @@ def render(secret_section):
     token=st.text_input("Acceptance access password",type="password",key="release_acceptance_password")
     if not hmac.compare_digest(str(token).encode(),str(password).encode()):
         st.session_state.pop("release_evidence",None)
+        st.session_state.pop("archive_write_probe",None)
         return
     auth=st.radio("Broker authentication",["Saved configuration","Plain API-key password","Encrypted API-key password"],key="acceptance_auth_method")
     if st.button("Run hosted read-only acceptance",key="release_acceptance_run"):
@@ -45,6 +46,16 @@ def render(secret_section):
         except Exception as exc:errors.append("Broker: "+safe_broker_error(exc))
         st.session_state.release_evidence={"observed_utc":pd.Timestamp.now(tz="UTC").isoformat(),
             "assessment":assess(rows,storage,macro),"broker_environment":environment,"broker":rows,"errors":errors}
+    st.caption("Separate database check: insert a synthetic diagnostic row and roll it back. No retained data or scheduler change.")
+    if st.button("Test archive write permissions (rollback only)",key="release_write_probe"):
+        st.session_state.pop("archive_write_probe",None)
+        try:
+            from fxdashboard.archive_write_probe import write_probe
+            db=Store.postgres(cfg["dsn"],cfg.get("ssl_certificate"))
+            try:st.session_state.archive_write_probe=write_probe(db)
+            finally:db.close()
+        except Exception as exc:st.session_state.archive_write_probe={"status":"FAIL","error":type(exc).__name__}
+    if st.session_state.get("archive_write_probe"):st.json(st.session_state.archive_write_probe)
     evidence=st.session_state.get("release_evidence")
     if evidence:st.json(evidence,expanded=False)
     st.warning("Historical diagnostic evidence only. Re-run to refresh. Contract sizing and source coverage require independent validation.")

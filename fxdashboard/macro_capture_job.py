@@ -17,4 +17,6 @@ def run(db,builder,data_dir,clock):
     cutoff=berlin_dt(now.tz_convert("Europe/Berlin").date(),"06:45")
     if snap.completed>cutoff or clock()>=cutoff:return "MISSED_CUTOFF"
     persist(db,snap)
+    recorded=latest_today(db,clock())
+    if recorded is None or recorded.completed!=snap.completed:raise RuntimeError("Durable cutoff evidence not confirmed")
     return "STORED_RESEARCH_ONLY"

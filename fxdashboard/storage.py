@@ -9,7 +9,7 @@ from hashlib import sha256
 from contextlib import contextmanager
 import math
 SCHEMA_VERSION=1
-KINDS={"macro_observations","currency_snapshot","daily_report","cb_evidence","calendar","news_metadata","intermarket_context","entry_macro_snapshot"}
+KINDS={"macro_observations","currency_snapshot","daily_report","cb_evidence","calendar","news_metadata","intermarket_context","entry_macro_snapshot","entry_research_review","paper_trade_observation"}
 MAX_PAYLOAD=2_000_000
 
 def canonical(payload):
