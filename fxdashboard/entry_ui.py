@@ -40,8 +40,21 @@ def render(secret_section):
         snap=st.session_state.get("entry_macro_snapshot")
         if snap is not None:
             now=pd.Timestamp.now(tz="UTC")
-            st.json(assess(snap,now.tz_convert("Europe/Berlin").date(),now))
+            from fxdashboard.pair_restrictions import pair_restrictions
+            evidence=assess(snap,now.tz_convert("Europe/Berlin").date(),now)
+            st.json(evidence)
+            st.dataframe(pair_restrictions(evidence),hide_index=True,width="stretch")
             st.dataframe(snap.audit,hide_index=True,width="stretch")
+        import os
+        archive=os.environ.get("FXDASHBOARD_LOCAL_MACRO_DB")
+        if archive:
+            from fxdashboard.local_macro_store import save,list_evidence
+            st.caption("Local archive explicitly enabled by deployment configuration; research only.")
+            if st.button("Archive pre-cutoff snapshot locally",disabled=snap is None,key="archive_macro_local"):
+                try:st.write({"digest":save(archive,snap)})
+                except (ValueError,OSError) as exc:st.error(type(exc).__name__)
+            try:st.dataframe(list_evidence(archive),hide_index=True,width="stretch")
+            except Exception as exc:st.error("Local archive unavailable: "+type(exc).__name__)
         st.warning("No current macro snapshot is fed into the historical daily plan until point-in-time evidence and remaining gates are validated.")
     with st.expander("Integrated actual-data research — account and calendar evidence"):
         st.caption("Demo broker only. Seven-pair history retrieval may be slow. No execution permission.")

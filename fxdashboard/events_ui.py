@@ -47,6 +47,7 @@ def render():
         st.dataframe(rows,hide_index=True,width="stretch")
 
     with t4:
+        st.markdown("[Economic calendar by ShowMyTrades](https://showmytrades.com/tools/economic-calendar) · [API terms](https://showmytrades.com/docs/api/economic-calendar)")
         from fxdashboard import supplementary_calendar as A
         from fxdashboard.calendar_review import review_snapshot
         st.warning("Supplementary third-party schedules only. Not independently confirmed, not a complete calendar, and not used for trading eligibility. Official schedules remain separate.")
