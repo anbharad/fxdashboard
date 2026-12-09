@@ -1,0 +1,44 @@
+"""Diagnostic-only entry workspace. No execution permission, no trade submission."""
+import pandas as pd
+import streamlit as st
+from fxsignal.params import P
+from fxsignal.signal import inspect
+from fxsignal.risk import Account
+from fxsignal.synth import demo_data
+from fxsignal.timeutil import berlin_dt
+from fxsignal.connectors.capital import CapitalClient
+from fxdashboard.broker import validate_credentials,safe_broker_error
+from fxdashboard.entry_market import collect
+
+def render(secret_section):
+    st.header("Manual Entry Research")
+    st.warning("DIAGNOSTIC ONLY — no trade authorization. This workspace bypasses daily macro selection and uses an illustrative account. Do not execute from this output.")
+    mode=st.radio("Entry data",["Synthetic historical example","Capital.com demo market (read-only)"],key="entry_mode")
+    pair=st.selectbox("Entry research pair",list(P["universe_execute"]),key="entry_pair")
+    direction=st.radio("Research direction",["LONG","SHORT"],key="entry_direction")
+    if st.button("Evaluate diagnostic setup",key="entry_evaluate"):
+        try:
+            if mode.startswith("Synthetic"):
+                now=berlin_dt(pd.Timestamp("2026-02-10").date(),"15:00")+pd.Timedelta(seconds=30)
+                data=demo_data()
+            else:
+                cfg=dict(secret_section("capital"))
+                if "api_key" not in cfg and "com" in cfg:cfg=dict(cfg["com"])
+                validate_credentials(cfg)
+                if cfg.get("demo",True) is not True:raise ValueError("This research workspace requires demo server")
+                client=CapitalClient(cfg["api_key"],cfg["identifier"],cfg["password"],demo=True)
+                client.login(encrypted=cfg.get("encrypted",False))
+                now=pd.Timestamp.now(tz="UTC")
+                with st.spinner("Reading demo broker M5/M15/H1 history"):
+                    data=collect(client,pair,now)
+                if pd.Timestamp.now(tz="UTC")-now>pd.Timedelta(minutes=2):
+                    st.warning("History collection exceeded two minutes; result is historical diagnostic only.")
+            result=inspect(pair,1 if direction=="LONG" else -1,now,data,Account(),[])
+            st.caption("Evaluation timestamp (Berlin): "+now.tz_convert("Europe/Berlin").isoformat())
+            st.write("Technical diagnostic state: "+result["status"])
+            st.error("Final execution review: BLOCKED — no authenticated account, approved calendar coverage or daily macro selection.")
+            st.json({k:v for k,v in result.items() if k not in ("units","risk_pct","entry_ref","sl","tp","state_log")},expanded=False)
+            st.dataframe(result.get("state_log",[]),hide_index=True,width="stretch")
+        except Exception as exc:
+            st.error(str(exc) if isinstance(exc,ValueError) else safe_broker_error(exc))
+    st.caption("Frozen parameter set: "+P["parameter_set"]+". No persistent cache, paid calls or order endpoints.")
