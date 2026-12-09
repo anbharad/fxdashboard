@@ -10,7 +10,7 @@ from fxsignal.timeutil import berlin_date
 from fxdashboard.macro_snapshot import assess
 from fxdashboard.manual_execution_review import review
 
-def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=False,*,quotes=None):
+def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=False,*,quotes=None,calendar_rows=()):
     result={"execution_permission":"NOT_GRANTED","signals":[],"plans":[],"status":"BLOCKED"}
     if snapshot is None:
         return dict(result,reasons=["MACRO_NOT_COLLECTED"])
@@ -43,11 +43,18 @@ def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=F
         or not calendar.currencies
         or not calendar.sources):
         return dict(result,reasons=["CALENDAR_COVERAGE_UNVERIFIED"])
+    from fxdashboard.calendar_inputs import warnings
+    from dataclasses import replace
+    extra,unknown=warnings(calendar_rows,now)
+    merged={(e.currency,e.kind,e.time_utc):e for e in (*calendar.events,*extra)}
+    calendar=replace(calendar,events=tuple(merged.values()))
+    result["supplementary_event_warnings"]=len(extra)
+    result["unclassified_high_impact"]=unknown
     from fxdashboard.calendar_coverage import restrictions
     coverage=restrictions(calendar,now)
     result["calendar_coverage"]=coverage
     # Mask uncovered currency factors before primary/backup selection; no empty-calendar pass.
-    for c in set(CURRENCIES)-set(calendar.currencies):
+    for c in (set(CURRENCIES)-set(calendar.currencies))|{e["currency"] for e in unknown}:
         macro.currencies[c]=CurrencyInputs()
         macro.y2_change_5d_bp[c]=None
     if not any(row["status"]=="ATTESTED_RESEARCH_ONLY" for row in coverage):
@@ -59,6 +66,8 @@ def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=F
     from fxdashboard.entry_broker import quote_callback,current_quote_evidence
     quotes=quotes or {}
     out=evaluate(now,data,macro,list(calendar.events),set(calendar.holidays),account,live_quote=quote_callback(quotes,now))
+    result["primary"]=out["plan"]["primary"]
+    result["backup"]=out["plan"]["backup"]
     result["plans"]=[asdict(p) for p in out["plan"]["plans"].values()]
     result["signals"]=[{"pair":s["pair"],"technical_status":s["status"],
         "current_quote":current_quote_evidence(s["pair"],quotes,now),
