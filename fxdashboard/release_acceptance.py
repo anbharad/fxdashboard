@@ -1,13 +1,14 @@
 """Operational acceptance: explicit read-only checks, never authorizes orders or deployment."""
 import pandas as pd
-from fxdashboard.broker import validate_credentials
+from fxdashboard.broker import validate_credentials,safe_broker_error
 from fxdashboard.broker_metadata import inspect_market
 from fxsignal.params import P
 
 def broker_probe(config,client_factory,clock):
     c=validate_credentials(config)
-    if c.get("demo",True) is not True:raise ValueError("Demo only")
-    client=client_factory(c["api_key"],c["identifier"],c["password"],demo=True)
+    demo=c.get("demo",True)
+    environment="DEMO" if demo else "LIVE_READ_ONLY"
+    client=client_factory(c["api_key"],c["identifier"],c["password"],demo=demo)
     client.login(encrypted=c.get("encrypted",False))
     rows=[]
     for pair in P["universe_execute"]:
@@ -17,12 +18,18 @@ def broker_probe(config,client_factory,clock):
             class SnapshotClient:
                 def market(self,p):return market
             row=inspect_market(SnapshotClient(),pair,clock())
+            row["environment"]=environment
             rows.append(row)
-        except Exception as exc:rows.append({"pair":pair,"status":"UNAVAILABLE","error":type(exc).__name__})
+        except Exception as exc:rows.append({"pair":pair,"environment":environment,"status":"UNAVAILABLE","error":safe_broker_error(exc)})
     return rows
 
 def assess(broker_rows,storage,macro_present):
-    checks={"demo_quotes":"PASS" if {r.get("pair") for r in broker_rows if r.get("checks",{}).get("quote")=="PASS" and r.get("checks",{}).get("market_status")=="PASS"}==set(P["universe_execute"]) else "UNVERIFIED",
+    def quote_status(environment):
+        rows=[r for r in broker_rows if r.get("environment")==environment]
+        passed={r.get("pair") for r in rows if r.get("checks",{}).get("quote")=="PASS" and r.get("checks",{}).get("market_status")=="PASS"}
+        return "PASS" if passed==set(P["universe_execute"]) else "UNVERIFIED"
+    checks={"demo_quotes":quote_status("DEMO"),
+            "live_readonly_quotes":quote_status("LIVE_READ_ONLY"),
             "hosted_archive_read":"PASS" if storage is True else "UNVERIFIED",
             "current_cutoff_archive":"PASS" if macro_present is True else "UNVERIFIED",
             "broker_size_equivalence":"UNVERIFIED",
