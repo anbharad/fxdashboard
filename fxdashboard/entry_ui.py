@@ -11,6 +11,9 @@ from fxdashboard.broker import validate_credentials,safe_broker_error
 from fxdashboard.entry_market import collect
 
 def render(secret_section):
+    from pathlib import Path
+    from fxdashboard.macro_snapshot import capture,assess
+    from fxsignal import macrodata
     st.header("Manual Entry Research")
     st.warning("DIAGNOSTIC ONLY — no trade authorization. This workspace bypasses daily macro selection and uses an illustrative account. Do not execute from this output.")
     with st.expander("Integrated macro-to-entry workflow — synthetic acceptance"):
@@ -25,6 +28,21 @@ def render(secret_section):
                 st.error("Final review: BLOCKED — synthetic data only; no execution permission.")
             except Exception as exc:
                 st.error("Integrated research failed: "+type(exc).__name__)
+    with st.expander("Actual macro evidence — daily cutoff review"):
+        st.caption("Collect current public and manual macro inputs. Snapshots completed after 06:45 Berlin cannot reconstruct that morning’s plan. Session-local evidence only.")
+        if st.button("Collect actual macro evidence",key="entry_macro_capture"):
+            st.session_state.pop("entry_macro_snapshot",None)
+            try:
+                with st.spinner("Collecting macro observations"):
+                    st.session_state.entry_macro_snapshot=capture(macrodata.build,Path(__file__).resolve().parents[1]/"data")
+            except Exception as exc:
+                st.error("Macro collection failed: "+type(exc).__name__)
+        snap=st.session_state.get("entry_macro_snapshot")
+        if snap is not None:
+            now=pd.Timestamp.now(tz="UTC")
+            st.json(assess(snap,now.tz_convert("Europe/Berlin").date(),now))
+            st.dataframe(snap.audit,hide_index=True,width="stretch")
+        st.warning("No current macro snapshot is fed into the historical daily plan until point-in-time evidence and remaining gates are validated.")
     mode=st.radio("Entry data",["Synthetic historical example","Capital.com demo market (read-only)"],key="entry_mode")
     pair=st.selectbox("Entry research pair",list(P["universe_execute"]),key="entry_pair")
     direction=st.radio("Research direction",["LONG","SHORT"],key="entry_direction")
