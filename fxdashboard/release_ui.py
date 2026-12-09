@@ -9,7 +9,8 @@ from fxsignal.connectors.capital import CapitalClient
 
 def render(secret_section):
     st.header("Release Acceptance")
-    st.caption("Read-only operational checks. Does not authorize deployment or trades.")
+    from fxdashboard import __version__
+    st.caption(f"Version {__version__} — research-only. Read-only operational checks. Does not authorize deployment or trades.")
     try:
         cfg=secret_section("storage")
         password=cfg.get("review_password")
@@ -34,6 +35,7 @@ def render(secret_section):
         except Exception as exc:errors.append("Archive: "+type(exc).__name__)
         try:
             capital=dict(secret_section("capital"))
+            if "api_key" not in capital and "com" in capital:capital=dict(capital["com"])
             rows=broker_probe(capital,CapitalClient,lambda:pd.Timestamp.now(tz="UTC"))
         except Exception as exc:errors.append("Broker: "+type(exc).__name__)
         st.session_state.release_evidence={"observed_utc":pd.Timestamp.now(tz="UTC").isoformat(),
