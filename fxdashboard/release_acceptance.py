@@ -21,6 +21,13 @@ def broker_probe(config,client_factory,clock):
             row["environment"]=environment
             rows.append(row)
         except Exception as exc:rows.append({"pair":pair,"environment":environment,"status":"UNAVAILABLE","error":safe_broker_error(exc)})
+    from fxdashboard.capital_stream import collect,apply_quotes
+    missing=[r["pair"] for r in rows if r.get("checks",{}).get("quote")!="PASS" and r.get("epic")]
+    if missing:
+        try:apply_quotes(rows,collect(client,missing,clock),clock())
+        except Exception as exc:
+            for r in rows:
+                if r["pair"] in missing:r["streaming_status"]="UNAVAILABLE: "+type(exc).__name__
     return rows
 
 def assess(broker_rows,storage,macro_present):
