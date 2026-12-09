@@ -1,0 +1,48 @@
+"""Manual evidence input; records attestations, never grants execution permission."""
+import json
+import pandas as pd
+import streamlit as st
+from fxsignal.risk import Account,OpenPosition,Event,account_input_errors
+from fxsignal.params import CURRENCIES,P
+from fxsignal.timeutil import berlin_dt,berlin_date
+from fxdashboard.manual_execution_review import CalendarEvidence
+from fxdashboard.integrated_review import workflow
+
+def parse_account(raw):
+    obj=json.loads(raw)
+    required=set(Account.__dataclass_fields__)
+    if not isinstance(obj,dict) or set(obj)!=required:raise ValueError("Provide every account field explicitly")
+    obj["open_positions"]=[OpenPosition(**p) for p in obj["open_positions"]]
+    a=Account(**obj)
+    if a.currency!="EUR" or account_input_errors(a):raise ValueError("Invalid EUR account evidence")
+    if not isinstance(a.pairs_traded_today,list):raise ValueError("Invalid traded pair list")
+    return a
+
+def parse_calendar(raw,now):
+    obj=json.loads(raw)
+    reviewed=pd.Timestamp(obj["reviewed_at"]);until=pd.Timestamp(obj["covered_until"])
+    if reviewed.tzinfo is None or until.tzinfo is None:raise ValueError("Calendar timestamps require timezone")
+    events=tuple(Event(e["currency"],e["kind"],pd.Timestamp(e["time_utc"])) for e in obj["events"])
+    if any(e.currency not in CURRENCIES or e.kind not in ("CB","CPI","LABOUR","GDP") or e.time_utc.tzinfo is None for e in events):
+        raise ValueError("Invalid calendar event")
+    if set(obj["currencies"])!=set(CURRENCIES) or not obj["sources"] or not all(isinstance(s,str) and s.startswith("https://") for s in obj["sources"]):
+        raise ValueError("Explicit all-currency source coverage required")
+    if any(type(obj[x]) is not bool for x in ("reviewer_confirmed","jpy_intervention","aud_audit_pass")):
+        raise ValueError("Explicit boolean attestations required")
+    holidays=frozenset((pd.Timestamp(d).date(),m) for d,m in obj["holidays"])
+    return CalendarEvidence(reviewed,until,tuple(obj["currencies"]),tuple(obj["sources"]),obj["reviewer_confirmed"],events,holidays,obj["jpy_intervention"],obj["aud_audit_pass"])
+
+def render():
+    st.warning("Manual evidence only. No account endpoints, live order submission or independently verified calendar completeness.")
+    account=st.text_area("Account evidence JSON (all Account fields)",key="integrated_account")
+    account_time=st.text_input("Account observation timestamp (ISO 8601 with timezone)",key="integrated_account_time")
+    calendar=st.text_area("Calendar evidence JSON (reviewed_at, covered_until, currencies, sources, reviewer_confirmed, events, holidays, jpy_intervention, aud_audit_pass)",key="integrated_calendar")
+    pending=st.checkbox("Another candidate or manual order is pending",value=True,key="integrated_pending")
+    st.caption("Supply actual values, never defaults. No data are saved to disk. Broker history must be collected separately.")
+    if st.button("Assess integrated research readiness",key="integrated_review"):
+        try:
+            now=pd.Timestamp.now(tz="UTC")
+            a=parse_account(account);cal=parse_calendar(calendar,now)
+            result=workflow(st.session_state.get("entry_macro_snapshot"),st.session_state.get("entry_universe",{}),a,pd.Timestamp(account_time),cal,now,pending)
+            st.json(result,expanded=False)
+        except (ValueError,TypeError,KeyError,AttributeError) as exc:st.error("Invalid evidence: "+type(exc).__name__)

@@ -37,7 +37,7 @@ def review(candidate, account: Account, account_asof, calendar, now, *, pending_
     expiry=candidate.get("valid_until")
     if not aware(expiry) or expiry<now:reasons.append("SIGNAL_EXPIRED")
     if candidate.get("p_hash")!=P["_hash"]:reasons.append("PARAMETER_MISMATCH")
-    if not isinstance(candidate.get("checks"),dict) or not candidate["checks"] or any(v!="PASS" for v in candidate["checks"].values()):
+    if not isinstance(candidate.get("checks"),dict) or not {"WINDOW","EVENT","SPREAD","STOP_BOUNDS","NO_TARGET","RR","CHASE","BUDGET","CORR","SIZE","G0"}.issubset(candidate["checks"]) or any(v!="PASS" for v in candidate["checks"].values()):
         reasons.append("EXECUTION_CHECKS_MISSING_OR_FAILED")
     if pair in P["universe_execute"] and direction is not None:
         day=berlin_date(now);hard_exit=berlin_dt(day,P["P12_hard_exit"])

@@ -1,6 +1,8 @@
 """Session-local, point-in-time macro research evidence. No historical reconstruction."""
 from dataclasses import dataclass
 from copy import deepcopy
+import math
+from numbers import Real
 import pandas as pd
 from fxsignal.signal import MacroInputs
 from fxsignal.params import CURRENCIES
@@ -43,15 +45,13 @@ def assess(snap,day,now):
             if x.cb_decision not in ("hike","hold","cut"):blockers.append("CB")
             for attr in ("y2_change_20d_bp","cpi_latest","cpi_prior","pmi","cot_pct"):
                 o=getattr(x,attr,None)
-                from numbers import Real
-                import math
                 if o is None or not o.usable or not isinstance(o.value,Real) or isinstance(o.value,bool) or not math.isfinite(o.value):
                     blockers.append(attr)
             for factor in ("F-CB","F-2Y","F-INF","F-GRO","F-POS"):
                 matches=[a for a in snap.audit if a.get("ccy")==c and a.get("factor")==factor]
                 if len(matches)!=1 or matches[0].get("use") is not True: blockers.append("AUDIT_"+factor)
         if blockers:by_currency[c]=blockers
-    if not positive(snap.macro.vix_close) or not isinstance(snap.macro.vix_5d_change,(int,float)):
+    if not positive(snap.macro.vix_close) or not isinstance(snap.macro.vix_5d_change,Real) or isinstance(snap.macro.vix_5d_change,bool) or not math.isfinite(snap.macro.vix_5d_change):
         reasons.append("RISK_REGIME_MISSING")
     # Existing providers expose date/month labels, not complete release timestamps.
     reasons.append("PUBLICATION_VINTAGE_NOT_INDEPENDENTLY_VERIFIED")

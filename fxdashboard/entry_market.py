@@ -32,3 +32,11 @@ def collect(client,pair,now):
             frames.append(validate_frame(client.candles(p,tf,now-HISTORY[tf],now),tf,now))
         data[p]=PairData(*frames)
     return data
+
+
+def collect_universe(client,now):
+    """Explicit demo-only caller; bounded existing history windows for seven pairs."""
+    data={}
+    for pair in (*P["universe_execute"],"AUD/USD"):
+        data[pair]=PairData(*(validate_frame(client.candles(pair,tf,now-HISTORY[tf],now),tf,now) for tf in ("M5","M15","H1")))
+    return data

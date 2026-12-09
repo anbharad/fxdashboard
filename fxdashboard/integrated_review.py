@@ -1,0 +1,54 @@
+"""Research workflow integration: no orders, no production permission."""
+from copy import deepcopy
+from dataclasses import asdict
+import pandas as pd
+from fxsignal.params import P,CURRENCIES
+from fxsignal.macro import CurrencyInputs
+from fxsignal.risk import Account,account_input_errors,gate0
+from fxsignal.signal import evaluate
+from fxsignal.timeutil import berlin_date
+from fxdashboard.macro_snapshot import assess
+from fxdashboard.manual_execution_review import review
+
+def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=False):
+    result={"execution_permission":"NOT_GRANTED","signals":[],"plans":[],"status":"BLOCKED"}
+    if snapshot is None:
+        return dict(result,reasons=["MACRO_NOT_COLLECTED"])
+    evidence=assess(snapshot,berlin_date(now),now)
+    result["macro_evidence"]=evidence
+    if evidence["status"]!="RESEARCH_ONLY":
+        return dict(result,reasons=evidence["reasons"])
+    if account_input_errors(account) or account.currency!="EUR":
+        return dict(result,reasons=["ACCOUNT_INPUT_INVALID"])
+    if not gate0(account).passed:
+        return dict(result,reasons=["CAPITAL_PROTECTION"])
+    required=set(P["universe_execute"])|{"AUD/USD"}
+    if not required.issubset(data):
+        return dict(result,reasons=["MARKET_UNIVERSE_INCOMPLETE"])
+    macro=deepcopy(snapshot.macro)
+    for c in evidence["currency_blockers"]:
+        macro.currencies[c]=CurrencyInputs()
+        macro.y2_change_5d_bp[c]=None
+    # Without a reviewed calendar, no engine evaluation is performed.
+    from fxdashboard.manual_execution_review import CalendarEvidence,aware
+    from fxsignal.timeutil import berlin_dt
+    if (not isinstance(calendar,CalendarEvidence) or not calendar.reviewer_confirmed
+        or not aware(calendar.reviewed_at) or not aware(calendar.covered_until)
+        or not pd.Timedelta(0)<=now-calendar.reviewed_at<=pd.Timedelta(minutes=30)
+        or calendar.covered_until<berlin_dt(berlin_date(now),P["P12_hard_exit"])
+        or not set(CURRENCIES).issubset(calendar.currencies)
+        or not calendar.sources):
+        return dict(result,reasons=["CALENDAR_COVERAGE_UNVERIFIED"])
+    if not aware(account_asof) or not pd.Timedelta(0)<=now-account_asof<=pd.Timedelta(seconds=60):
+        return dict(result,reasons=["ACCOUNT_EVIDENCE_STALE"])
+    if pending_candidate:
+        return dict(result,reasons=["OTHER_CANDIDATE_PENDING"])
+    out=evaluate(now,data,macro,list(calendar.events),set(calendar.holidays),account)
+    result["plans"]=[asdict(p) for p in out["plan"]["plans"].values()]
+    result["signals"]=[{"pair":s["pair"],"technical_status":s["status"],
+        "review":review(s,account,account_asof,calendar,now,pending_candidate=pending_candidate),
+        "execution_permission":"NOT_GRANTED"} for s in out["signals"]]
+    result["status"]="RESEARCH_ONLY"
+    result["reasons"]=["PUBLICATION_VINTAGE_NOT_INDEPENDENTLY_VERIFIED",
+        "BROKER_INSTRUMENT_SIZE_NOT_INDEPENDENTLY_VERIFIED"]
+    return result
