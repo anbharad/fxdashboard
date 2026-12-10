@@ -29,6 +29,7 @@ def render():
         st.info("No analyst-consensus feed configured. Raw surprise = actual minus consensus in matching units; no aggregate index or trade signal.")
 
     with t3:
+        st.markdown("[Eurostat official calendar subscription instructions](https://ec.europa.eu/eurostat/subscribe/ics.format)")
         st.caption("Official statistical releases in Berlin time. ABS covers the current calendar view only; Eurostat requires a validated feed. Missing coverage is shown in the source audit. Dates can be revised.")
         if st.button("Refresh statistical releases"):
             with st.spinner("Reading official statistical schedules"):
