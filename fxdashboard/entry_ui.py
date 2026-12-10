@@ -16,6 +16,8 @@ def render(secret_section):
     from fxsignal import macrodata
     from fxdashboard.entry_broker import configured_client
     st.header("Manual Entry Research")
+    from fxdashboard.daily_readiness import render as daily_readiness
+    daily_readiness()
     auth=st.radio("Market data authentication",["Saved configuration","Plain API-key password","Encrypted API-key password"],key="entry_auth")
     st.warning("DIAGNOSTIC ONLY — no trade authorization. This workspace bypasses daily macro selection and uses an illustrative account. Do not execute from this output.")
     with st.expander("Integrated macro-to-entry workflow — synthetic acceptance"):
