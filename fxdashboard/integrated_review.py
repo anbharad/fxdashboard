@@ -75,6 +75,7 @@ def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=F
     result["plans"]=[asdict(p) for p in out["plan"]["plans"].values()]
     result["signals"]=[{"pair":s["pair"],"technical_status":s["status"],
         "research_levels":{k:s.get(k) for k in ("direction","entry_ref","sl","tp","rr","stop_pips","entry_grade")},
+        "valid_until":s["valid_until"].isoformat() if hasattr(s.get("valid_until"),"isoformat") else None,
         "current_quote":current_quote_evidence(s["pair"],quotes,now),
         "broker_review":candidate_constraints(s,broker_metadata or {},now),
         "final_decision":"NO_TRADE_UNVERIFIED_BROKER_MAPPING",
