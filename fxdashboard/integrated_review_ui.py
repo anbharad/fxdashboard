@@ -45,21 +45,35 @@ def render(secret_section=None,auth="Saved configuration"):
         try:
             now=pd.Timestamp.now(tz="UTC")
             a=parse_account(account);cal=parse_calendar(calendar,now)
-            quotes={}
+            quotes={};metadata={}
             if secret_section is not None and not pending and st.session_state.get("entry_universe"):
                 from fxdashboard.entry_broker import configured_client
                 from fxdashboard.capital_stream import collect
                 from fxsignal.connectors.capital import CapitalClient
                 client,env=configured_client(secret_section,CapitalClient,auth)
                 if env!=st.session_state.get("entry_environment"):raise ValueError("Market environment changed; recollect history")
+                from fxdashboard.broker_metadata import inspect_market
+                for pair in P["universe_execute"]:
+                    try:
+                        market=client.market(pair)
+                        stamp=pd.Timestamp.now(tz="UTC")
+                        class Captured:
+                            def market(self,p):return market
+                        row=inspect_market(Captured(),pair,stamp)
+                        row["metadata_observed_utc"]=stamp.isoformat()
+                        metadata[pair]=row
+                    except Exception:continue
                 quotes=collect(client,list(P["universe_execute"]),lambda:pd.Timestamp.now(tz="UTC"))
                 now=pd.Timestamp.now(tz="UTC")
             official,_=st.session_state.get("statistical_calendar",([],[]))
             supplementary,_=st.session_state.get("supplementary_calendar",([],{}))
-            result=workflow(st.session_state.get("entry_macro_snapshot"),st.session_state.get("entry_universe",{}),a,pd.Timestamp(account_time),cal,now,pending,quotes=quotes,calendar_rows=[*official,*supplementary])
+            policy,_=st.session_state.get("calendar_snapshot",([],[]))
+            policy=[dict(row,retrieved_utc=st.session_state.get("calendar_collected_utc")) for row in policy]
+            result=workflow(st.session_state.get("entry_macro_snapshot"),st.session_state.get("entry_universe",{}),a,pd.Timestamp(account_time),cal,now,pending,quotes=quotes,calendar_rows=[*official,*supplementary],policy_rows=policy,broker_metadata=metadata)
             st.session_state.daily_research_result=(now,result)
             st.write({"Primary":result.get("primary"),"Backup":result.get("backup"),"Status":result["status"]})
             st.dataframe(result["plans"],hide_index=True)
+            st.dataframe([dict(pair=x["pair"],technical_status=x["technical_status"],final_decision=x["final_decision"],**x["research_levels"]) for x in result["signals"]],hide_index=True)
             st.json(result,expanded=False)
         except Exception as exc:
             from fxdashboard.broker import safe_broker_error

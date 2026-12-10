@@ -10,12 +10,14 @@ from fxsignal.timeutil import berlin_date
 from fxdashboard.macro_snapshot import assess
 from fxdashboard.manual_execution_review import review
 
-def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=False,*,quotes=None,calendar_rows=()):
+def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=False,*,quotes=None,calendar_rows=(),policy_rows=(),broker_metadata=None):
     result={"execution_permission":"NOT_GRANTED","signals":[],"plans":[],"status":"BLOCKED"}
     if snapshot is None:
         return dict(result,reasons=["MACRO_NOT_COLLECTED"])
     evidence=assess(snapshot,berlin_date(now),now)
     result["macro_evidence"]=evidence
+    from fxdashboard.final_evidence import candidate_constraints,policy_day_restrictions,provenance_summary
+    result["publication_provenance"]=provenance_summary(snapshot)
     if evidence["status"]!="RESEARCH_ONLY":
         return dict(result,reasons=evidence["reasons"])
     if account_input_errors(account) or account.currency!="EUR":
@@ -54,7 +56,9 @@ def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=F
     coverage=restrictions(calendar,now)
     result["calendar_coverage"]=coverage
     # Mask uncovered currency factors before primary/backup selection; no empty-calendar pass.
-    for c in (set(CURRENCIES)-set(calendar.currencies))|{e["currency"] for e in unknown}:
+    policy_blocks=policy_day_restrictions(policy_rows,now)
+    result["policy_day_restrictions"]=policy_blocks
+    for c in (set(CURRENCIES)-set(calendar.currencies))|{e["currency"] for e in unknown}|set(policy_blocks):
         macro.currencies[c]=CurrencyInputs()
         macro.y2_change_5d_bp[c]=None
     if not any(row["status"]=="ATTESTED_RESEARCH_ONLY" for row in coverage):
@@ -72,6 +76,8 @@ def workflow(snapshot,data,account,account_asof,calendar,now,pending_candidate=F
     result["signals"]=[{"pair":s["pair"],"technical_status":s["status"],
         "research_levels":{k:s.get(k) for k in ("direction","entry_ref","sl","tp","rr","stop_pips","entry_grade")},
         "current_quote":current_quote_evidence(s["pair"],quotes,now),
+        "broker_review":candidate_constraints(s,broker_metadata or {},now),
+        "final_decision":"NO_TRADE_UNVERIFIED_BROKER_MAPPING",
         "review":review(s,account,account_asof,calendar,now,pending_candidate=pending_candidate),
         "execution_permission":"NOT_GRANTED"} for s in out["signals"]]
     result["status"]="RESEARCH_ONLY"
